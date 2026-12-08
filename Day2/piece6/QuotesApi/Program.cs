@@ -9,6 +9,9 @@ var app = builder.Build();
 
 app.UseMiddleware<ExceptionMiddleware>();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 await app.ApplyMigrationsAsync(app.Lifetime.ApplicationStopping);
 await app.SeedUserAsync(app.Lifetime.ApplicationStopping);
 

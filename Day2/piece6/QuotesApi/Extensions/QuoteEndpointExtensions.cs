@@ -70,7 +70,7 @@ public static class QuoteEndpointExtensions
 
             return Results.Created(
                 $"/api/quotes/{created.Id}", created);
-        });
+        }).RequireAuthorization();
 
         // GET: /api/quotes/{id}
         group.MapGet("/{id:int}", async (
@@ -98,7 +98,7 @@ public static class QuoteEndpointExtensions
             return deleted
                 ? Results.NoContent()
                 : Results.NotFound();
-        });
+        }).RequireAuthorization();
 
         return app;
     }

@@ -1,5 +1,8 @@
 using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using QuotesApi.Data;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
@@ -32,8 +35,36 @@ public static class InfrastructureExtensions
             .Validate(
                 s => Encoding.UTF8.GetByteCount(s.Key) >= 32,
                 "Jwt:Key must be at least 32 bytes (256 bits).")
+            .Validate(
+                s => !string.IsNullOrWhiteSpace(s.Issuer) &&
+                     !string.IsNullOrWhiteSpace(s.Audience),
+                "Jwt:Issuer and Jwt:Audience are required.")
             .ValidateOnStart();
         services.AddSingleton<ITokenService, TokenService>();
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer();
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtSettings>>((bearer, jwt) =>
+            {
+                var settings = jwt.Value;
+
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = settings.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = settings.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(
+                        Encoding.UTF8.GetBytes(settings.Key)),
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                    ValidateLifetime = true,
+                    // No grace period: an expired token is rejected right away.
+                    ClockSkew = TimeSpan.Zero
+                };
+            });
+        services.AddAuthorization();
 
         return services;
     }
