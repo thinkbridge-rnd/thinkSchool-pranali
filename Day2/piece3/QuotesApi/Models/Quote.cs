@@ -38,6 +38,10 @@ public class Quote
 
     public string Text { get; private set; } = string.Empty;
 
+    public bool IsDeleted { get; private set; }
+
+    public void SoftDelete() => IsDeleted = true;
+
     public static QuoteCreateResult Create(string? author, string? text)
     {
         var trimmedAuthor = author?.Trim() ?? string.Empty;
