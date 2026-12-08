@@ -14,8 +14,16 @@ public class QuotesDbContext : DbContext
 
     public DbSet<Collection> Collections => Set<Collection>();
 
+    public DbSet<User> Users => Set<User>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<User>(user =>
+        {
+            user.Property(u => u.Email).IsRequired().HasMaxLength(254);
+            user.Property(u => u.PasswordHash).IsRequired();
+            user.HasIndex(u => u.Email).IsUnique();
+        });
         modelBuilder.Entity<Collection>(collection =>
         {
             collection.Property(c => c.Name)
