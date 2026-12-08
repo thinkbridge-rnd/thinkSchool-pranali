@@ -1,8 +1,10 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
+using QuotesApi.Models;
 using QuotesApi.Repositories;
 using QuotesApi.Services;
+using BCryptNet = BCrypt.Net.BCrypt;
 
 namespace QuotesApi.Extensions;
 
@@ -19,6 +21,9 @@ public static class InfrastructureExtensions
 
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IAuthService, AuthService>();
         services.AddTransient<ICollectionService, CollectionService>();
         services.AddSingleton<IClock, SystemClock>();
 
@@ -42,5 +47,30 @@ public static class InfrastructureExtensions
             .GetRequiredService<QuotesDbContext>();
 
         await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    // Creates the first user from Seed:Email / Seed:Password when both are configured.
+    public static async Task SeedUserAsync(
+        this WebApplication app, CancellationToken cancellationToken)
+    {
+        var email = app.Configuration["Seed:Email"];
+        var password = app.Configuration["Seed:Password"];
+
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+            return;
+
+        using var scope = app.Services.CreateScope();
+
+        var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        var normalizedEmail = User.NormalizeEmail(email);
+
+        if (await users.GetByEmailAsync(normalizedEmail, cancellationToken) is not null)
+            return;
+
+        await users.AddAsync(new User
+        {
+            Email = normalizedEmail,
+            PasswordHash = BCryptNet.HashPassword(password)
+        }, cancellationToken);
     }
 }

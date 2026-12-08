@@ -10,7 +10,9 @@ var app = builder.Build();
 app.UseMiddleware<ExceptionMiddleware>();
 
 await app.ApplyMigrationsAsync(app.Lifetime.ApplicationStopping);
+await app.SeedUserAsync(app.Lifetime.ApplicationStopping);
 
+app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
 
