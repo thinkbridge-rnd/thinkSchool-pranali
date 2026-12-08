@@ -13,6 +13,13 @@ public class UserRepository(QuotesDbContext db) : IUserRepository
             .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
     }
 
+    public async Task<User?> GetByIdAsync(
+        int id, CancellationToken cancellationToken)
+    {
+        return await db.Users
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+    }
+
     public async Task<User> AddAsync(
         User user, CancellationToken cancellationToken)
     {
