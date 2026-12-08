@@ -4,22 +4,22 @@ public sealed record DomainError(string Field, string Message);
 
 public sealed class QuoteCreateResult
 {
-    private QuoteCreateResult(Quote? quote, DomainError? error)
+    private QuoteCreateResult(Quote? quote, IReadOnlyList<DomainError> errors)
     {
         Quote = quote;
-        Error = error;
+        Errors = errors;
     }
 
     public Quote? Quote { get; }
 
-    public DomainError? Error { get; }
+    public IReadOnlyList<DomainError> Errors { get; }
 
     public bool IsSuccess => Quote is not null;
 
-    internal static QuoteCreateResult Success(Quote quote) => new(quote, null);
+    internal static QuoteCreateResult Success(Quote quote) => new(quote, []);
 
-    internal static QuoteCreateResult Failure(string field, string message) =>
-        new(null, new DomainError(field, message));
+    internal static QuoteCreateResult Failure(IReadOnlyList<DomainError> errors) =>
+        new(null, errors);
 }
 
 public class Quote
@@ -47,17 +47,22 @@ public class Quote
         var trimmedAuthor = author?.Trim() ?? string.Empty;
         var trimmedText = text?.Trim() ?? string.Empty;
 
+        var errors = new List<DomainError>();
+
         if (trimmedAuthor.Length is < 1 or > MaxAuthorLength)
         {
-            return QuoteCreateResult.Failure(
-                "author", $"Author must contain 1-{MaxAuthorLength} characters.");
+            errors.Add(new DomainError(
+                "author", $"Author must contain 1-{MaxAuthorLength} characters."));
         }
 
         if (trimmedText.Length is < 1 or > MaxTextLength)
         {
-            return QuoteCreateResult.Failure(
-                "text", $"Quote text must contain 1-{MaxTextLength} characters.");
+            errors.Add(new DomainError(
+                "text", $"Quote text must contain 1-{MaxTextLength} characters."));
         }
+
+        if (errors.Count > 0)
+            return QuoteCreateResult.Failure(errors);
 
         return QuoteCreateResult.Success(
             new Quote { Author = trimmedAuthor, Text = trimmedText });

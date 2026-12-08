@@ -44,12 +44,9 @@ public static class QuoteEndpointExtensions
 
             if (!result.IsSuccess)
             {
-                var error = result.Error!;
                 return Results.ValidationProblem(
-                    new Dictionary<string, string[]>
-                    {
-                        [error.Field] = [error.Message]
-                    });
+                    result.Errors.ToDictionary(
+                        e => e.Field, e => new[] { e.Message }));
             }
 
             var created = await repository.AddAsync(
