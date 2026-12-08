@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
 using QuotesApi.Repositories;
@@ -20,6 +21,14 @@ public static class InfrastructureExtensions
         services.AddScoped<ICollectionRepository, CollectionRepository>();
         services.AddTransient<ICollectionService, CollectionService>();
         services.AddSingleton<IClock, SystemClock>();
+
+        services.AddOptions<JwtSettings>()
+            .Bind(configuration.GetSection(JwtSettings.SectionName))
+            .Validate(
+                s => Encoding.UTF8.GetByteCount(s.Key) >= 32,
+                "Jwt:Key must be at least 32 bytes (256 bits).")
+            .ValidateOnStart();
+        services.AddSingleton<ITokenService, TokenService>();
 
         return services;
     }
