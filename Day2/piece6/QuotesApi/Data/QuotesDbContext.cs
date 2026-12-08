@@ -16,8 +16,18 @@ public class QuotesDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<RefreshToken>(token =>
+        {
+            token.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);
+            token.Property(t => t.ReplacedByToken).HasMaxLength(64);
+            token.HasIndex(t => t.TokenHash).IsUnique();
+            token.HasIndex(t => t.FamilyId);
+            token.HasOne<User>().WithMany().HasForeignKey(t => t.UserId);
+        });
         modelBuilder.Entity<User>(user =>
         {
             user.Property(u => u.Email).IsRequired().HasMaxLength(254);
