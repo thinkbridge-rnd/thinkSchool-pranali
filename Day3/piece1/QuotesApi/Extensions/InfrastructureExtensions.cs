@@ -89,7 +89,8 @@ public static class InfrastructureExtensions
                     // The issuer comes from the tenant's metadata, so only this tenant's tokens pass.
                     ValidateIssuer = true,
                     ValidateAudience = true,
-                    ValidAudience = settings.Audience,
+                    // v2 tokens carry the client ID as the audience; v1 tokens carry the api:// URI.
+                    ValidAudiences = [settings.Audience, settings.ClientId],
                     ValidateIssuerSigningKey = true,
                     ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateLifetime = true
