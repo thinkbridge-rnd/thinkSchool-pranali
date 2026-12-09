@@ -52,7 +52,9 @@ public static class InfrastructureExtensions
                 "EntraId:Audience is required.")
             .ValidateOnStart();
 
-        services.AddAuthentication(AuthSchemes.Internal)
+        services.AddAuthentication(AuthSchemes.Dynamic)
+            .AddPolicyScheme(AuthSchemes.Dynamic, AuthSchemes.Dynamic, options =>
+                options.ForwardDefaultSelector = AuthSchemes.SelectScheme)
             .AddJwtBearer(AuthSchemes.Internal, _ => { })
             .AddJwtBearer(AuthSchemes.Entra, _ => { });
         services.AddOptions<JwtBearerOptions>(AuthSchemes.Internal)
