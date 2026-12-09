@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using QuotesApi.Authorization;
 using QuotesApi.Extensions;
 using QuotesApi.Middleware;
 using QuotesApi.Services;
@@ -12,7 +14,12 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.CanEditQuotes, policy => policy
         .RequireAuthenticatedUser()
         .RequireClaim(TokenService.ScopeClaimType, Policies.QuotesWriteScope));
+
+    options.AddPolicy(Policies.CanDeleteOwnQuote, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new QuoteOwnerRequirement()));
 });
+builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 
 var app = builder.Build();
 

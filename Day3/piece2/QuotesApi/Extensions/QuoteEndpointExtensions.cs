@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuotesApi.DTOs;
 using QuotesApi.Models;
@@ -97,9 +98,24 @@ public static class QuoteEndpointExtensions
         // DELETE: /api/quotes/{id}
         group.MapDelete("/{id:int}", async (
             int id,
+            ClaimsPrincipal user,
             IQuoteRepository repository,
+            IAuthorizationService authorization,
             CancellationToken cancellationToken) =>
         {
+            var quote = await repository.GetByIdAsync(
+                id, cancellationToken);
+
+            if (quote is null)
+                return Results.NotFound();
+
+            // Needs the quote itself, so it is checked here and not on the endpoint.
+            var ownership = await authorization.AuthorizeAsync(
+                user, quote, Policies.CanDeleteOwnQuote);
+
+            if (!ownership.Succeeded)
+                return Results.Forbid();
+
             var deleted = await repository.DeleteAsync(
                 id, cancellationToken);
 
