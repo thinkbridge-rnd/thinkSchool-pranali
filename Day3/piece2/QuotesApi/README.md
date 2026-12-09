@@ -3,8 +3,9 @@
 A .NET 10 Minimal API for managing quotes and collections of quotes.
 
 > **Day 3:** this version also accepts Microsoft Entra ID tokens next to its own JWTs.
-> The Entra setup, the auth code, and a real `curl` with an Entra token are in
-> [`../EXERCISE.md`](../EXERCISE.md).
+> The Entra setup and a real `curl` with an Entra token are in
+> [`../../piece1/EXERCISE.md`](../../piece1/EXERCISE.md). The authorization policies
+> and the tests that show a 403 are in [`../EXERCISE.md`](../EXERCISE.md).
 
 ## Run locally
 
@@ -31,9 +32,16 @@ the time to the collection. A test can supply a fake clock with a fixed time.
 
 ## Run tests
 
-Piece 6 has no automated test project. The authentication behavior is checked
-manually with the `curl` commands in the Authentication section below. The
-domain tests for collections are in `Day2\piece3\Tests.Domain`.
+The authorization tests are in `../QuotesApi.Tests`. They start the API in memory
+with their own signing key and a temporary SQLite file, so they need no
+user-secrets:
+
+```powershell
+cd ..\QuotesApi.Tests
+dotnet test
+```
+
+The domain tests for collections are in `Day2\piece3\Tests.Domain`.
 
 ## Cancellation
 
@@ -51,8 +59,8 @@ application shutdown token.
 | POST | `/api/auth/logout` | open | Revoke a refresh token: `{"refresh_token":"..."}` |
 | GET | `/api/quotes?page=1&size=10` | open | List quotes |
 | GET | `/api/quotes/{id}` | open | Get a quote |
-| POST | `/api/quotes` | **bearer token** | Create a quote: `{"author":"Test Author","text":"A test quote"}` |
-| DELETE | `/api/quotes/{id}` | **bearer token** | Delete a quote |
+| POST | `/api/quotes` | policy `can-edit-quotes` (`scope` = `quotes.write`) | Create a quote: `{"author":"Test Author","text":"A test quote"}`; the owner is taken from the token |
+| DELETE | `/api/quotes/{id}` | `can-edit-quotes`, then `can-delete-own-quote` | Delete a quote you created |
 | POST | `/api/collections` | open | Create a collection: `{"name":"My Favorites","ownerId":1}` |
 | POST | `/api/collections/{id}/items` | open | Add an existing quote: `{"quoteId":1}` |
 | DELETE | `/api/collections/{id}/items/{quoteId}` | open | Remove a quote from a collection without deleting the quote |
@@ -63,7 +71,24 @@ contain 3 to 80 characters; a collection can hold up to 50 distinct quotes.
 Deleting a quote through the quote endpoint does not update existing
 collections, so a collection may retain an ID for a deleted quote. `OwnerId`
 is stored as data and is not tied to the logged-in user; only quote `POST` and
-`DELETE` require a token.
+`DELETE` need a token with the `quotes.write` scope, and `DELETE` also needs the
+quote to be yours (see the Authorization section).
+
+## Authorization
+
+A bad or missing token gives `401`. A valid token that is not allowed gives `403`.
+
+| Caller | `POST /api/quotes` | `DELETE` own quote | `DELETE` someone else's or an unowned quote |
+| --- | --- | --- | --- |
+| no token | 401 | 401 | 401 |
+| token without `quotes.write` | 403 | 403 | 403 |
+| token with `quotes.write` | 201 | 204 | 403 |
+
+Users get their scopes from the `Users.Scopes` column (space-separated), and the
+token carries one `scope` claim for each. Microsoft Entra users have no row in
+`Users`, so they are read-only. A missing quote gives `404`, and quotes created
+before ownership was tracked have no owner, so only the 403 applies to them.
+`../EXERCISE.md` has both policies, the test results and the reasoning.
 
 ## Authentication
 
@@ -96,7 +121,7 @@ The chosen scheme still checks the signature, audience and expiry, so a forged
 refuses to start if the tenant is not a GUID or the audience is empty. Log in to
 Entra with `az login` and request a token with
 `az account get-access-token --scope api://<client id>/.default`; see
-[`../EXERCISE.md`](../EXERCISE.md) for the full steps and a real result.
+[`../../piece1/EXERCISE.md`](../../piece1/EXERCISE.md) for the full steps and a real result.
 
 ### Setup (one time, in Development)
 
