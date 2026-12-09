@@ -113,11 +113,13 @@ public static class InfrastructureExtensions
     }
 
     // Creates the first user from Seed:Email / Seed:Password when both are configured.
+    // Seed:Scopes (default "quotes.write") sets what that user may do; an empty value gives no permissions.
     public static async Task SeedUserAsync(
         this WebApplication app, CancellationToken cancellationToken)
     {
         var email = app.Configuration["Seed:Email"];
         var password = app.Configuration["Seed:Password"];
+        var scopes = app.Configuration["Seed:Scopes"] ?? "quotes.write";
 
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
             return;
@@ -133,7 +135,8 @@ public static class InfrastructureExtensions
         await users.AddAsync(new User
         {
             Email = normalizedEmail,
-            PasswordHash = BCryptNet.HashPassword(password)
+            PasswordHash = BCryptNet.HashPassword(password),
+            Scopes = scopes.Trim()
         }, cancellationToken);
     }
 }

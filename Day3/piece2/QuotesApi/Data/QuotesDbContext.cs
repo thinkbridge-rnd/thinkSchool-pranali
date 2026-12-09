@@ -36,6 +36,7 @@ public class QuotesDbContext : DbContext
         {
             user.Property(u => u.Email).IsRequired().HasMaxLength(254);
             user.Property(u => u.PasswordHash).IsRequired();
+            user.Property(u => u.Scopes).IsRequired().HasMaxLength(512);
             user.HasIndex(u => u.Email).IsUnique();
         });
         modelBuilder.Entity<Collection>(collection =>

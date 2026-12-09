@@ -8,6 +8,9 @@ public class User
 
     public string PasswordHash { get; set; } = string.Empty;
 
+    // Space-separated permissions such as "quotes.write"; each one becomes a separate scope claim in the token.
+    public string Scopes { get; set; } = string.Empty;
+
     public static string NormalizeEmail(string email) =>
         email.Trim().ToLowerInvariant();
 }

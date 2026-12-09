@@ -13,6 +13,8 @@ public class TokenService(
     IOptions<JwtSettings> options,
     IClock clock) : ITokenService
 {
+    public const string ScopeClaimType = "scope";
+
     private readonly JwtSettings _settings = options.Value;
 
     public TokenResult CreateTokens(User user)
@@ -20,14 +22,22 @@ public class TokenService(
         var now = clock.UtcNow.UtcDateTime;
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Key));
 
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+
+        // One claim per scope, so RequireClaim("scope", "quotes.write") matches an exact value.
+        foreach (var scope in user.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            claims.Add(new Claim(ScopeClaimType, scope));
+        }
+
         var descriptor = new SecurityTokenDescriptor
         {
-            Subject = new ClaimsIdentity(
-            [
-                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-            ]),
+            Subject = new ClaimsIdentity(claims),
             Issuer = _settings.Issuer,
             Audience = _settings.Audience,
             IssuedAt = now,
