@@ -20,6 +20,10 @@ public class QuotesDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Quote>(quote =>
+        {
+            quote.Property(q => q.CreatedByUserId).HasMaxLength(128);
+        });
         modelBuilder.Entity<RefreshToken>(token =>
         {
             token.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);

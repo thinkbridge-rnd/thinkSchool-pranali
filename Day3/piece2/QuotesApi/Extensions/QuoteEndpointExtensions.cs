@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using QuotesApi.DTOs;
 using QuotesApi.Models;
@@ -37,6 +38,7 @@ public static class QuoteEndpointExtensions
         // POST: /api/quotes
         group.MapPost("/", async (
             CreateQuoteRequest request,
+            ClaimsPrincipal user,
             IQuoteRepository repository,
             CancellationToken cancellationToken) =>
         {
@@ -59,10 +61,16 @@ public static class QuoteEndpointExtensions
             if (errors.Count > 0)
                 return Results.ValidationProblem(errors);
 
+            // The owner comes from the verified token, never from the request body.
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+                return Results.Unauthorized();
+
             var quote = new Quote
             {
                 Author = request.Author.Trim(),
-                Text = request.Text.Trim()
+                Text = request.Text.Trim(),
+                CreatedByUserId = userId
             };
 
             var created = await repository.AddAsync(
