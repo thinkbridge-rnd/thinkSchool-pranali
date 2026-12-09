@@ -1,0 +1,107 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using QuotesApi.Data;
+using QuotesApi.Models;
+using QuotesApi.Repositories;
+using QuotesApi.Services;
+using BCryptNet = BCrypt.Net.BCrypt;
+
+namespace QuotesApi.Extensions;
+
+public static class InfrastructureExtensions
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+
+        services.AddDbContext<QuotesDbContext>(options =>
+            options.UseSqlite(connectionString));
+
+        services.AddScoped<IQuoteRepository, QuoteRepository>();
+        services.AddScoped<ICollectionRepository, CollectionRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddTransient<ICollectionService, CollectionService>();
+        services.AddSingleton<IClock, SystemClock>();
+
+        services.AddOptions<JwtSettings>()
+            .Bind(configuration.GetSection(JwtSettings.SectionName))
+            .Validate(
+                s => Encoding.UTF8.GetByteCount(s.Key) >= 32,
+                "Jwt:Key must be at least 32 bytes (256 bits).")
+            .Validate(
+                s => !string.IsNullOrWhiteSpace(s.Issuer) &&
+                     !string.IsNullOrWhiteSpace(s.Audience),
+                "Jwt:Issuer and Jwt:Audience are required.")
+            .ValidateOnStart();
+        services.AddSingleton<ITokenService, TokenService>();
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer();
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtSettings>>((bearer, jwt) =>
+            {
+                var settings = jwt.Value;
+
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = settings.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = settings.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(
+                        Encoding.UTF8.GetBytes(settings.Key)),
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                    ValidateLifetime = true,
+                    // No grace period: an expired token is rejected right away.
+                    ClockSkew = TimeSpan.Zero
+                };
+            });
+        services.AddAuthorization();
+
+        return services;
+    }
+
+    public static async Task ApplyMigrationsAsync(
+        this WebApplication app, CancellationToken cancellationToken)
+    {
+        using var scope = app.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<QuotesDbContext>();
+
+        await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    // Creates the first user from Seed:Email / Seed:Password when both are configured.
+    public static async Task SeedUserAsync(
+        this WebApplication app, CancellationToken cancellationToken)
+    {
+        var email = app.Configuration["Seed:Email"];
+        var password = app.Configuration["Seed:Password"];
+
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+            return;
+
+        using var scope = app.Services.CreateScope();
+
+        var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        var normalizedEmail = User.NormalizeEmail(email);
+
+        if (await users.GetByEmailAsync(normalizedEmail, cancellationToken) is not null)
+            return;
+
+        await users.AddAsync(new User
+        {
+            Email = normalizedEmail,
+            PasswordHash = BCryptNet.HashPassword(password)
+        }, cancellationToken);
+    }
+}
