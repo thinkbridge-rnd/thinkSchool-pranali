@@ -1,9 +1,18 @@
 using QuotesApi.Extensions;
 using QuotesApi.Middleware;
+using QuotesApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Policies hold the rules in one place; endpoints only name the policy they need.
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(Policies.CanEditQuotes, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireClaim(TokenService.ScopeClaimType, Policies.QuotesWriteScope));
+});
 
 var app = builder.Build();
 

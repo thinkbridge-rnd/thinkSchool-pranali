@@ -96,8 +96,6 @@ public static class InfrastructureExtensions
                     ValidateLifetime = true
                 };
             });
-        services.AddAuthorization();
-
         return services;
     }
 
