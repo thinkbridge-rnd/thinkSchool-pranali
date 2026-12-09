@@ -52,9 +52,10 @@ public static class InfrastructureExtensions
                 "EntraId:Audience is required.")
             .ValidateOnStart();
 
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer();
-        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+        services.AddAuthentication(AuthSchemes.Internal)
+            .AddJwtBearer(AuthSchemes.Internal, _ => { })
+            .AddJwtBearer(AuthSchemes.Entra, _ => { });
+        services.AddOptions<JwtBearerOptions>(AuthSchemes.Internal)
             .Configure<IOptions<JwtSettings>>((bearer, jwt) =>
             {
                 var settings = jwt.Value;
@@ -72,6 +73,24 @@ public static class InfrastructureExtensions
                     ValidateLifetime = true,
                     // No grace period: an expired token is rejected right away.
                     ClockSkew = TimeSpan.Zero
+                };
+            });
+        services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
+            .Configure<IOptions<EntraIdSettings>>((bearer, entra) =>
+            {
+                var settings = entra.Value;
+
+                // Microsoft's public signing keys are downloaded from the authority on the first Entra token.
+                bearer.Authority = settings.Authority;
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    // The issuer comes from the tenant's metadata, so only this tenant's tokens pass.
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidAudience = settings.Audience,
+                    ValidateIssuerSigningKey = true,
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+                    ValidateLifetime = true
                 };
             });
         services.AddAuthorization();
