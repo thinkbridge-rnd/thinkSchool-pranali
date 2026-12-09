@@ -19,6 +19,11 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // Set directly on the host so the API's own AddDbContext sees the temp database,
+        // not the default quotes.db. Without this, every test class shares one file and the
+        // seed user collides when two classes start at the same time.
+        builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_databasePath}");
+
         builder.ConfigureAppConfiguration((_, config) =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
