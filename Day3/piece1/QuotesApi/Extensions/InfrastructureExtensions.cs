@@ -42,6 +42,16 @@ public static class InfrastructureExtensions
             .ValidateOnStart();
         services.AddSingleton<ITokenService, TokenService>();
 
+        services.AddOptions<EntraIdSettings>()
+            .Bind(configuration.GetSection(EntraIdSettings.SectionName))
+            .Validate(
+                s => Guid.TryParse(s.TenantId, out _),
+                "EntraId:TenantId must be a GUID.")
+            .Validate(
+                s => !string.IsNullOrWhiteSpace(s.Audience),
+                "EntraId:Audience is required.")
+            .ValidateOnStart();
+
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
