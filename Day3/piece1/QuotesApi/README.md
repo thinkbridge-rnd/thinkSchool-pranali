@@ -2,6 +2,10 @@
 
 A .NET 10 Minimal API for managing quotes and collections of quotes.
 
+> **Day 3:** this version also accepts Microsoft Entra ID tokens next to its own JWTs.
+> The Entra setup, the auth code, and a real `curl` with an Entra token are in
+> [`../EXERCISE.md`](../EXERCISE.md).
+
 ## Run locally
 
 Install the .NET 10 SDK, open a terminal in this directory, and run:
@@ -74,6 +78,25 @@ Users log in with an email and password and receive a short-lived access token
 Passwords are hashed with BCrypt (`BCrypt.Net-Next`). The access token is
 validated for signature, issuer, audience and expiry, with no clock grace
 period.
+
+### Two kinds of token (Day 3)
+
+The API accepts its own JWT and a Microsoft Entra ID JWT. A default policy
+scheme, `DynamicAuth`, reads the bearer token without validating it and looks at
+the `iss` claim:
+
+| Issuer starts with | Goes to |
+| --- | --- |
+| `https://login.microsoftonline.com/` or `https://sts.windows.net/` | `EntraJwt` (Microsoft public keys, your tenant, your audience) |
+| anything else, a malformed token, or no token | `InternalJwt` (this API's own HS256 key) |
+
+The chosen scheme still checks the signature, audience and expiry, so a forged
+`iss` can only send a token to a stricter checker. The `EntraId` settings
+(`TenantId`, `ClientId`, `Audience`) are identifiers, not secrets, and the API
+refuses to start if the tenant is not a GUID or the audience is empty. Log in to
+Entra with `az login` and request a token with
+`az account get-access-token --scope api://<client id>/.default`; see
+[`../EXERCISE.md`](../EXERCISE.md) for the full steps and a real result.
 
 ### Setup (one time, in Development)
 
