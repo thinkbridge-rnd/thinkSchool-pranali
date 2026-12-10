@@ -1,0 +1,326 @@
+# Day 4 – Piece 5: Azure Application Insights
+
+## Goal
+
+Send the API's traces, metrics and logs to Azure Application Insights through the Azure
+Monitor OpenTelemetry distro, without losing anything from Piece 4. The connection
+string comes from Azure Key Vault (read with the App Service managed identity) or from
+the `APPLICATIONINSIGHTS_CONNECTION_STRING` setting, and is never stored in the code.
+
+This piece is a copy of `Day4/piece4`. Pieces 1–4 and Day 3 are unchanged.
+
+No Azure resources were created and nothing was deployed for this piece. The Azure steps
+below are instructions; the code was verified with automated tests that use a fake,
+offline connection string.
+
+## Packages
+
+Added to `QuotesApi/QuotesApi.csproj`:
+
+| Package | Version | Why |
+|---|---|---|
+| `Azure.Monitor.OpenTelemetry.AspNetCore` | 1.6.0 | The Azure Monitor OpenTelemetry distro: exports traces, metrics and logs to Application Insights. |
+| `Azure.Extensions.AspNetCore.Configuration.Secrets` | 1.5.2 | Reads Key Vault secrets as configuration values (`AddAzureKeyVault`). |
+| `Azure.Identity` | 1.21.0 | `DefaultAzureCredential`: managed identity in Azure, your own sign-in locally. |
+| `OpenTelemetry.Instrumentation.SqlClient` | 1.20.2 | Referenced but **not called**, to stop duplicate database spans (see below). |
+
+Checks done before choosing:
+
+- The distro 1.6.0 needs OpenTelemetry 1.15.x or newer. The project already uses 1.20.x,
+  so the existing packages stay as they are.
+- `dotnet list package --include-transitive` shows no .NET 11 packages.
+- The API is **`UseAzureMonitor()`**, called on the OpenTelemetry builder. The package
+  has no `AddAzureMonitor()` method (checked in the 1.6.0 assembly).
+
+## Configuration (`Program.cs`)
+
+### 1. Optional Key Vault
+
+```csharp
+var keyVaultUri = builder.Configuration["KeyVault:Uri"];
+if (!string.IsNullOrWhiteSpace(keyVaultUri))
+{
+    builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
+}
+```
+
+- When `KeyVault:Uri` is empty (the default), Key Vault is not used at all.
+- Key Vault secret names cannot contain `:`. The provider turns `--` into `:`, so the
+  secret **`ApplicationInsights--ConnectionString`** becomes the setting
+  `ApplicationInsights:ConnectionString`.
+- `DefaultAzureCredential` uses the App Service managed identity in Azure, and your
+  `az login` (or Visual Studio) sign-in when running locally. No passwords or keys.
+
+### 2. Connection string and switch
+
+```csharp
+var appInsightsConnectionString = FirstNonEmpty(
+    builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"],
+    builder.Configuration["ApplicationInsights:ConnectionString"]);
+var azureMonitorEnabled = appInsightsConnectionString is not null;
+```
+
+The standard environment variable wins; otherwise the Key Vault value is used. With no
+connection string, Application Insights stays off and the app behaves exactly like Piece 4.
+`appsettings.json` only contains empty placeholders:
+
+```json
+"KeyVault": { "Uri": "" },
+"ApplicationInsights": { "ConnectionString": "" }
+```
+
+### 3. Azure Monitor next to the existing tracing
+
+```csharp
+var openTelemetry = builder.Services.AddOpenTelemetry();
+
+if (azureMonitorEnabled)
+{
+    openTelemetry.UseAzureMonitor(options => options.ConnectionString = appInsightsConnectionString);
+}
+
+openTelemetry
+    .ConfigureResource(resource => resource.AddService(QuotesApiTelemetry.SourceName))
+    .WithTracing(tracing => { /* unchanged from Piece 4 */ });
+```
+
+`UseAzureMonitor` exports:
+
+- **Traces:** requests, EF Core database calls, HTTP calls and our `auth.refresh_token` spans.
+- **Metrics:** ASP.NET Core and HttpClient metrics (for example request duration).
+- **Logs:** every log line, through the OpenTelemetry logger (see the next section).
+
+Everything from Piece 4 is kept: the `QuotesApi` ActivitySource, the
+`auth.refresh_token` span and its tags and event, ASP.NET Core, EF Core and HttpClient
+instrumentation, the OTLP and console exporters, and both log correlation ids.
+
+### 4. Logs from Serilog to Application Insights
+
+```csharp
+if (azureMonitorEnabled)
+{
+    builder.Logging.ClearProviders();
+}
+
+builder.Services.AddSerilog((services, logger) => logger
+    .ReadFrom.Configuration(builder.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext(),
+    writeToProviders: azureMonitorEnabled);
+```
+
+- Serilog replaces the .NET logger, so by default nothing reaches other logging
+  providers. `writeToProviders: true` makes Serilog also pass every event to the
+  registered providers, including the OpenTelemetry logger that `UseAzureMonitor` adds.
+- `ClearProviders()` first removes the default Console, Debug and EventSource providers.
+  Without it, the console would show every line twice (Serilog's line and the default
+  console provider's line).
+- The log record is written while the request's span is active, so in Application
+  Insights it carries the same `operation_Id` as the request. That is the W3C trace id
+  that the console log shows as `trace=...`.
+
+## Avoiding duplicates
+
+| Possible duplicate | What was done |
+|---|---|
+| ASP.NET Core and HttpClient instrumentation added by both the distro and `Program.cs` | The distro uses the same `OpenTelemetry.Instrumentation.AspNetCore` and `.Http` packages. The request span is created once by ASP.NET Core itself, and the tests confirm one server span per request. |
+| **Database spans**: the distro has its own built-in SqlClient instrumentation | Found by test: with Azure Monitor on, each query produced **2** client spans (EF Core plus SqlClient). The distro only adds its built-in copy when `OpenTelemetry.Instrumentation.SqlClient` is *not* referenced, so the project references that package without calling it. The same test then shows exactly **1** database span (EF Core). |
+| Log lines | The test checks that each `AuthService` log line reaches the OpenTelemetry logger exactly as many times as Serilog wrote it. |
+| Exporters | Azure Monitor is the only exporter in Azure. OTLP is only active when `OpenTelemetry:Otlp:Endpoint` is set (Development: local Jaeger), and the console exporter stays off by default. They send to different places, so nothing is sent twice to the same place. |
+
+**Sampling.** The distro's default sampler limits how many traces per second are kept.
+This default is kept for real use. The tests switch it to 100%, because it dropped a test
+request when several ran quickly one after another.
+
+## Automated tests
+
+`Quotes.Tests.Integration/AzureMonitorTests.cs` starts the API with Application Insights
+switched on, using a fake connection string (zero instrumentation key, endpoints on a closed
+local port), with live metrics and offline storage switched off. Nothing leaves the machine.
+
+| Test | What it proves |
+|---|---|
+| `WithAzureMonitor_GetQuote_HasOneServerSpanAndOneDatabaseSpan` | With the distro on, `GET /api/quotes/{id}` still has exactly one server span (parent = caller's span) and exactly **one** database span, from EF Core, under it. |
+| `WithAzureMonitor_Refresh_KeepsCustomSpanAndSendsLogsWithTheTraceId` | The `auth.refresh_token` span still comes from the `QuotesApi` source with `outcome = rotated`. The login's `AuthService` log line reaches the OpenTelemetry logger with that request's W3C trace id, and is not duplicated. |
+
+Every other test factory sets the Key Vault URI and both connection-string settings to
+empty, so tests never contact Azure, even on a machine that has
+`APPLICATIONINSIGHTS_CONNECTION_STRING` set.
+
+### Results
+
+Full suite, one run with coverage (`Day4/piece5/coverlet.runsettings`, Migrations excluded):
+
+| | Result |
+|---|---|
+| Tests | **47 / 47 passing** (45 from Piece 4 + 2 new) |
+| Line coverage | **85.33%** (867 / 1016) |
+| Branch coverage | **69.02%** (127 / 184) |
+
+The Key Vault line in `Program.cs` is not covered by tests on purpose: running it would
+need a real vault and Azure sign-in.
+
+## Azure setup (to be done by you)
+
+Example names are used below; Key Vault and App Service names must be globally unique.
+All commands use the Azure CLI (`az login` first). They create billable resources, so
+delete the resource group when finished.
+
+### 1. Application Insights
+
+```powershell
+az group create --name rg-quotes --location westeurope
+az monitor log-analytics workspace create --resource-group rg-quotes --workspace-name law-quotes
+az monitor app-insights component create --app appi-quotes --resource-group rg-quotes `
+  --location westeurope --workspace law-quotes
+az monitor app-insights component show --app appi-quotes --resource-group rg-quotes `
+  --query connectionString --output tsv
+```
+
+The last command prints the connection string. It can also be copied from the
+Application Insights resource's **Overview** page in the Azure portal.
+
+### 2. Key Vault and the secret
+
+```powershell
+az keyvault create --name kv-quotes-<unique> --resource-group rg-quotes --location westeurope `
+  --enable-rbac-authorization true
+```
+
+To add a secret you need the **Key Vault Secrets Officer** role on the vault (assign it to
+your own account in the portal under the vault's **Access control (IAM)** if needed). Then:
+
+```powershell
+az keyvault secret set --vault-name kv-quotes-<unique> `
+  --name "ApplicationInsights--ConnectionString" --value "<connection string from step 1>"
+```
+
+### 3. App Service with managed identity and Key Vault access
+
+```powershell
+# Turn on the system-assigned managed identity and note the printed principalId.
+az webapp identity assign --resource-group rg-quotes --name app-quotes-<unique>
+
+# Allow that identity to read secrets (read only).
+$vaultId = az keyvault show --name kv-quotes-<unique> --query id --output tsv
+az role assignment create --assignee <principalId> --role "Key Vault Secrets User" --scope $vaultId
+```
+
+### 4. App Service settings
+
+```powershell
+az webapp config appsettings set --resource-group rg-quotes --name app-quotes-<unique> `
+  --settings KeyVault__Uri=https://kv-quotes-<unique>.vault.azure.net/
+```
+
+`__` in an app setting name means `:` in .NET configuration, so this sets `KeyVault:Uri`.
+The app then reads `ApplicationInsights--ConnectionString` from Key Vault with its managed
+identity. The other required settings (database connection string, `Jwt__Key`, seed user)
+are set the same way, ideally also as Key Vault secrets.
+
+Alternative without code: set `APPLICATIONINSIGHTS_CONNECTION_STRING` as an app setting
+whose value is a Key Vault reference,
+`@Microsoft.KeyVault(VaultName=kv-quotes-<unique>;SecretName=ApplicationInsights--ConnectionString)`.
+App Service resolves it with the same managed identity.
+
+## Running locally
+
+**Option A – environment variable** (simplest, nothing stored in files):
+
+```powershell
+$env:APPLICATIONINSIGHTS_CONNECTION_STRING = "<connection string>"
+$env:ConnectionStrings__DefaultConnection = "Data Source=$env:TEMP\quotes-appinsights.db"
+$env:Jwt__Key = "local-appinsights-check-key-at-least-32-bytes!!"
+$env:Seed__Email = "seed@example.com"
+$env:Seed__Password = "local-check-password"
+dotnet run --project Day4/piece5/QuotesApi --launch-profile http
+```
+
+**Option B – Key Vault with your own sign-in:** run `az login`, make sure your account has
+**Key Vault Secrets User** on the vault, then set
+`$env:KeyVault__Uri = "https://kv-quotes-<unique>.vault.azure.net/"` instead of the
+connection string. `DefaultAzureCredential` uses your Azure CLI sign-in.
+
+Never put the connection string in `appsettings*.json`, in the repository, or in a
+screenshot. `dotnet user-secrets` is also fine for local use.
+
+## Verifying in Application Insights
+
+Send a few requests (login, refresh, refresh again, `POST /api/quotes`), then wait
+2–5 minutes for the data to arrive.
+
+| Where | What to check |
+|---|---|
+| **Live metrics** | Incoming requests appear within seconds while the app runs. |
+| **Transaction search** / **Performance** | `POST /api/auth/refresh` requests. Opening one shows the end-to-end transaction: request → `auth.refresh_token` → database calls. |
+| **Logs** – `requests` | One row per HTTP request (name, duration, result code). |
+| **Logs** – `dependencies` | EF Core database calls and our `auth.refresh_token` span (`InProc`), with `customDimensions` such as `user.id` and `outcome`. |
+| **Logs** – `traces` | The Serilog log lines, for example the `SECURITY: replaced refresh token reused…` warning. |
+| **Logs** – `customMetrics` / **Metrics** | ASP.NET Core metrics such as `http.server.request.duration`. |
+| **Application map** | The `QuotesApi` node and its database dependency. |
+
+Logs and traces are linked: `operation_Id` is the W3C trace id that the console log prints
+as `trace=...`. One request's full picture:
+
+```kusto
+union requests, dependencies, traces
+| where operation_Id == "<trace id from the console log>"
+| order by timestamp asc
+```
+
+## KQL queries
+
+**The 10 slowest requests in the last hour:**
+
+```kusto
+requests
+| where timestamp > ago(1h)
+| order by duration desc
+| take 10
+```
+
+**Requests to `POST /api/quotes`**, average response time in 5-minute windows:
+
+```kusto
+requests
+| where timestamp > ago(1h)
+| where name in ("POST /api/quotes", "POST /api/quotes/")
+| summarize avg_duration_ms = avg(duration), request_count = count() by bin(timestamp, 5m)
+| order by timestamp desc
+```
+
+`duration` is in milliseconds. The endpoint is mapped as `/` inside the `/api/quotes` group,
+so both spellings of the request name are included; check the exact name in the `requests`
+table once data arrives.
+
+## Alert: average response time above 500 ms
+
+A log search alert on the query above, with an email action group:
+
+1. In the Application Insights resource, open **Alerts → Create → Alert rule**.
+2. **Condition:** choose **Custom log search** and enter:
+
+   ```kusto
+   requests
+   | where name in ("POST /api/quotes", "POST /api/quotes/")
+   | summarize avg_duration_ms = avg(duration) by bin(timestamp, 5m)
+   ```
+
+3. **Measurement:** measure `avg_duration_ms`, aggregation type **Average**, aggregation
+   granularity **5 minutes**.
+4. **Alert logic:** operator **Greater than**, threshold **500**, frequency of evaluation
+   **5 minutes**.
+5. **Actions:** **Create action group** → notification type **Email/SMS message/Push/Voice**
+   → tick **Email** and enter the address that should be notified.
+6. **Details:** name it, for example, `POST /api/quotes avg response > 500 ms`, choose a
+   severity (for example 2 – Warning), then **Review + create**.
+
+The rule then checks every 5 minutes and sends an email when the average duration of
+`POST /api/quotes` over the last 5-minute window is above 500 ms. Log alert rules have a
+small monthly cost per rule.
+
+## Cleanup
+
+```powershell
+az group delete --name rg-quotes --yes
+```
