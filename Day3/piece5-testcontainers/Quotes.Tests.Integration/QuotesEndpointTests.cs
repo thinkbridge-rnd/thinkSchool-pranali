@@ -7,15 +7,20 @@ using Quotes.Tests.Integration.Support;
 
 namespace Quotes.Tests.Integration;
 
+[Collection(SqlServerCollection.Name)]
 public class QuotesEndpointTests
 {
     private static readonly object ValidQuote = new { author = "Bob", text = "Hello there" };
+
+    private readonly SqlServerFixture _sql;
+
+    public QuotesEndpointTests(SqlServerFixture sql) => _sql = sql;
 
     [Fact]
     public async Task GetQuotes_ValidPage_Returns200()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
 
         // Act
@@ -29,7 +34,7 @@ public class QuotesEndpointTests
     public async Task GetQuotes_PageZero_Returns400ProblemDetails()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
 
         // Act
@@ -44,7 +49,7 @@ public class QuotesEndpointTests
     public async Task GetQuoteById_MissingQuote_Returns404()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
 
         // Act
@@ -58,7 +63,7 @@ public class QuotesEndpointTests
     public async Task PostQuote_NoToken_Returns401()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
 
         // Act
@@ -72,7 +77,7 @@ public class QuotesEndpointTests
     public async Task PostQuote_TokenWithoutWriteScope_Returns403()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", TestTokens.Create("1", "quotes.read"));
@@ -88,7 +93,7 @@ public class QuotesEndpointTests
     public async Task PostQuote_ValidRequest_Returns201AndSetsOwner()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", TestTokens.Create("1", "quotes.write"));
@@ -106,7 +111,7 @@ public class QuotesEndpointTests
     public async Task PostQuote_AuthorTooShort_Returns400ProblemDetails()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", TestTokens.Create("1", "quotes.write"));
@@ -124,7 +129,7 @@ public class QuotesEndpointTests
     public async Task DeleteQuote_NotOwner_Returns403()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         var quoteId = await CreateQuoteAsync(client, ownerId: "1");
         client.DefaultRequestHeaders.Authorization =
@@ -141,7 +146,7 @@ public class QuotesEndpointTests
     public async Task DeleteQuote_Owner_Returns204()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         var quoteId = await CreateQuoteAsync(client, ownerId: "1");
         client.DefaultRequestHeaders.Authorization =

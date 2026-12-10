@@ -6,13 +6,18 @@ using Quotes.Tests.Integration.Support;
 
 namespace Quotes.Tests.Integration;
 
+[Collection(SqlServerCollection.Name)]
 public class AuthEndpointTests
 {
+    private readonly SqlServerFixture _sql;
+
+    public AuthEndpointTests(SqlServerFixture sql) => _sql = sql;
+
     [Fact]
     public async Task Login_WrongPassword_Returns401()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         var wrongLogin = new { email = QuotesApiFactory.SeedEmail, password = "wrong-password" };
 
@@ -27,7 +32,7 @@ public class AuthEndpointTests
     public async Task Refresh_ExpiredTokenWithFakeClock_Returns401()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
         var login = await client.PostAsJsonAsync("/api/auth/login",
             new { email = QuotesApiFactory.SeedEmail, password = QuotesApiFactory.SeedPassword });

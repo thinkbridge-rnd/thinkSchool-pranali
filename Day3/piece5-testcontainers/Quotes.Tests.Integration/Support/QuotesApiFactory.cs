@@ -1,13 +1,14 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration.Support;
 
-// Starts the real API in memory. Each instance has its own database and its own clock.
+// Starts the real API in memory, connected to the SQL Server container from SqlServerFixture.
+// Each instance has its own database and its own clock.
 // Create one per test, so no test sees another test's data.
 public sealed class QuotesApiFactory : WebApplicationFactory<Program>
 {
@@ -17,17 +18,16 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     public const string SeedEmail = "seed@example.com";
     public const string SeedPassword = "correct-password-for-tests";
 
-    // A unique name per factory, so each test gets a separate database.
-    private readonly string _connectionString =
-        $"Data Source=quotes-integration-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly string _connectionString;
 
-    // Keeps the in-memory database alive. When this connection closes, the database is deleted.
-    private readonly SqliteConnection _keepAlive;
-
-    public QuotesApiFactory()
+    public QuotesApiFactory(SqlServerFixture sqlServer)
     {
-        _keepAlive = new SqliteConnection(_connectionString);
-        _keepAlive.Open();
+        // Same container for every test, but a unique database name per factory.
+        // The app creates that database and applies the migrations when it starts.
+        _connectionString = new SqlConnectionStringBuilder(sqlServer.ConnectionString)
+        {
+            InitialCatalog = $"quotes_{Guid.NewGuid():N}"
+        }.ConnectionString;
     }
 
     // The fake clock the API uses for time. Tests move it forward or back.
@@ -36,6 +36,7 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseSetting("Database:Provider", "SqlServer");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
         builder.UseSetting("Jwt:Key", Key);
         builder.UseSetting("Jwt:Issuer", Issuer);
@@ -49,12 +50,5 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(Clock);
         });
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (disposing)
-            _keepAlive.Dispose();
     }
 }
