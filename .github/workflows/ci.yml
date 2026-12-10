@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TEST_PROJECT: Day4/piece1/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+  COVERAGE_SETTINGS: Day4/piece1/coverlet.runsettings
+  COVERAGE_MIN: 70
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore "$TEST_PROJECT"
+
+      - name: Build
+        run: dotnet build "$TEST_PROJECT" --no-restore
+
+      # Starts SQL Server 2022 in Docker through Testcontainers (Docker is preinstalled on ubuntu-latest).
+      # A failing test makes this step, and so the job, fail.
+      - name: Test
+        run: dotnet test "$TEST_PROJECT" --no-build --settings "$COVERAGE_SETTINGS" --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
+
+      # Collecting coverage does not enforce a minimum, so this step reads the report and checks it.
+      - name: Coverage gate (minimum 70%)
+        shell: pwsh
+        env:
+          RESULTS_DIR: "."
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $resultsDir = $env:RESULTS_DIR
+          $minimum = [double]$env:COVERAGE_MIN
+
+          function Fail([string]$message) {
+            Write-Host "::error::$message"
+            exit 1
+          }
+
+          if (-not (Test-Path -LiteralPath $resultsDir)) { Fail "Results folder '$resultsDir' does not exist." }
+
+          $reports = @(Get-ChildItem -LiteralPath $resultsDir -Recurse -Filter 'coverage.cobertura.xml' -File)
+          if ($reports.Count -eq 0) { Fail "No coverage.cobertura.xml found under '$resultsDir'." }
+
+          # The TRX logger makes dotnet test keep a second copy of the same report, so identical copies are fine.
+          # Reports with different content would be ambiguous, so they fail the gate.
+          $distinct = @($reports | Group-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash })
+          if ($distinct.Count -gt 1) { Fail "Found $($distinct.Count) different coverage reports; expected one." }
+          $report = $reports[0]
+
+          try {
+            [xml]$xml = Get-Content -Raw -LiteralPath $report.FullName
+          } catch {
+            Fail "The coverage report is not valid XML: $($_.Exception.Message)"
+          }
+
+          $root = $xml.coverage
+          if ($null -eq $root) { Fail "The report has no <coverage> element." }
+
+          $valid = 0
+          $covered = 0
+          if (-not [int]::TryParse([string]$root.'lines-valid', [ref]$valid) -or
+              -not [int]::TryParse([string]$root.'lines-covered', [ref]$covered)) {
+            Fail "The report has no readable lines-valid / lines-covered values."
+          }
+          if ($valid -le 0) { Fail "The report has zero valid lines, so coverage cannot be calculated." }
+
+          $percent = [math]::Round(100.0 * $covered / $valid, 2)
+          $migrationClasses = @($xml.SelectNodes('//class') | Where-Object { $_.filename -match 'Migrations' }).Count
+          Write-Host "Report: $($report.FullName) ($($reports.Count) identical cop$(if ($reports.Count -eq 1) {'y'} else {'ies'}) found)"
+          Write-Host "Classes from Migrations files (should be 0): $migrationClasses"
+          Write-Host "Line coverage: $covered of $valid lines = $percent% (minimum $minimum%)"
+
+          if ($percent -lt $minimum) { Fail "Line coverage $percent% is below the required $minimum%." }
+          Write-Host "Coverage gate passed."
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: warn
+          overwrite: true
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: "**/TestResults/**/coverage.cobertura.xml"
+          if-no-files-found: warn
+          overwrite: true
