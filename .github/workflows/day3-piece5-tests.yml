@@ -1,0 +1,27 @@
+name: Day 3 piece 5 integration tests
+
+on:
+  push:
+    paths:
+      - "Day3/piece5-testcontainers/**"
+      - ".github/workflows/day3-piece5-tests.yml"
+  pull_request:
+    paths:
+      - "Day3/piece5-testcontainers/**"
+      - ".github/workflows/day3-piece5-tests.yml"
+
+jobs:
+  integration-tests:
+    # GitHub's Ubuntu runners already have Docker, which Testcontainers needs.
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Starts a real SQL Server 2022 container (the image is pulled on first use), then removes it.
+      - name: Run integration tests
+        run: dotnet test Day3/piece5-testcontainers/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj --nologo
