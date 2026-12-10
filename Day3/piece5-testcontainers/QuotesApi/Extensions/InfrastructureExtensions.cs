@@ -19,8 +19,25 @@ public static class InfrastructureExtensions
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
 
-        services.AddDbContext<QuotesDbContext>(options =>
-            options.UseSqlite(connectionString));
+        // Database:Provider picks the database. SQLite is the default; the integration tests use SqlServer.
+        var provider = configuration["Database:Provider"] ?? "Sqlite";
+
+        if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+        {
+            // The repositories ask for QuotesDbContext, so they receive the SQL Server subclass.
+            services.AddDbContext<QuotesDbContext, SqlServerQuotesDbContext>(options =>
+                options.UseSqlServer(connectionString));
+        }
+        else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddDbContext<QuotesDbContext>(options =>
+                options.UseSqlite(connectionString));
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"Unknown Database:Provider '{provider}'. Use 'Sqlite' or 'SqlServer'.");
+        }
 
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();

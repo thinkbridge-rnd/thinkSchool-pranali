@@ -10,6 +10,12 @@ public class QuotesDbContext : DbContext
     {
     }
 
+    // Lets a subclass (SqlServerQuotesDbContext) pass its own options up.
+    protected QuotesDbContext(DbContextOptions options)
+        : base(options)
+    {
+    }
+
     public DbSet<Quote> Quotes => Set<Quote>();
 
     public DbSet<Collection> Collections => Set<Collection>();
