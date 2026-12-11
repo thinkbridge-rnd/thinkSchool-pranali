@@ -8,7 +8,9 @@
 
     <ContainerRepository>quotes-api</ContainerRepository>
     <ContainerImageTag>0.1.0</ContainerImageTag>
-    <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0</ContainerBaseImage>
+    <!-- Alpine uses the musl C library. Publish with -r linux-musl-x64 so the musl build of
+         SQLite's native library (libe_sqlite3.so) is packed; a linux-x64 (glibc) publish fails on Alpine. -->
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0-alpine</ContainerBaseImage>
   </PropertyGroup>
 
   <ItemGroup>
