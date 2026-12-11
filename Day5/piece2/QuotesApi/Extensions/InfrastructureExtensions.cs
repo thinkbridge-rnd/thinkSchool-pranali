@@ -100,10 +100,15 @@ public static class InfrastructureExtensions
                     ClockSkew = TimeSpan.Zero
                 };
             });
+        services.AddEntraIdHttpClient();
         services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
-            .Configure<IOptions<EntraIdSettings>>((bearer, entra) =>
+            .Configure<IOptions<EntraIdSettings>, IHttpMessageHandlerFactory>((bearer, entra, handlers) =>
             {
                 var settings = entra.Value;
+
+                // Metadata and signing-key downloads go through the resilient "entra-id" pipeline.
+                // The JWT handler still builds its own HttpClient (user agent, 1-minute client timeout, 10 MB limit).
+                bearer.BackchannelHttpHandler = handlers.CreateHandler(ResilienceExtensions.EntraIdHttpClient);
 
                 // Microsoft's public signing keys are downloaded from the authority on the first Entra token.
                 bearer.Authority = settings.Authority;

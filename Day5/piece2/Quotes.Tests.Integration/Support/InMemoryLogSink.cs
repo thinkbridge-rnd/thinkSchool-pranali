@@ -22,6 +22,12 @@ public sealed class InMemoryLogSink : ILogEventSink
             .Where(e => StringProperty(e, "RequestPath") == requestPath)
             .ToList();
 
+    // Events from one log category (SourceContext), for code that logs outside an HTTP request.
+    public IReadOnlyList<LogEvent> EventsFrom(string sourceContext) =>
+        _events.ToArray()
+            .Where(e => StringProperty(e, "SourceContext") == sourceContext)
+            .ToList();
+
     public static string? StringProperty(LogEvent logEvent, string name) =>
         logEvent.Properties.TryGetValue(name, out var value) && value is ScalarValue { Value: string text }
             ? text
