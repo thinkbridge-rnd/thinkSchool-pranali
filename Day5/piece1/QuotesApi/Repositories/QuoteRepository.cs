@@ -13,7 +13,7 @@ public class QuoteRepository(
     public async Task<List<Quote>> GetQuotesAsync(
         int page, int size, CancellationToken cancellationToken)
     {
-        // Custom span around the whole list operation: the delay and the EF Core query.
+        // Custom span around the whole list operation, including the EF Core query.
         using var activity = telemetry.ActivitySource.StartActivity("quotes.list");
         activity?.SetTag("page", page);
         activity?.SetTag("size", size);
@@ -21,10 +21,6 @@ public class QuoteRepository(
         logger.LogInformation(
             "Fetching quotes for page {Page} with size {Size}",
             page, size);
-
-        // DAY 5 DIAGNOSIS EXERCISE (TEMPORARY): intentional 1.5 s blocking delay so the slow
-        // span shows up in Jaeger. Remove this line in the fix commit.
-        Thread.Sleep(1500);
 
         return await db.Quotes
             .OrderBy(q => q.Id)
