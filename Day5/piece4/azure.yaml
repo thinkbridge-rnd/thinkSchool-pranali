@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+# Day 5 Piece 4: deploys the canonical Quotes API (Day5/piece2/QuotesApi) to the existing
+# Piece 3 Container Apps environment (thinkschool-env in thinkschool-rg).
+name: thinkschool-quotes-api
+infra:
+  provider: bicep
+  path: infra
+services:
+  quotes-api:
+    project: ../piece2/QuotesApi
+    language: dotnet
+    host: containerapp
+    docker:
+      path: ../../piece4/Dockerfile # relative to the service project
+      context: .                    # Day5/piece2/QuotesApi
