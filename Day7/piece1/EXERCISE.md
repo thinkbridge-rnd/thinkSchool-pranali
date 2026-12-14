@@ -5,71 +5,82 @@
 Write **one SQL statement** that returns each author with:
 
 1. their quote count;
-2. their most recent quote.
+2. their most recent quote (its text and its `CreatedAt` timestamp).
 
-Rules: it must use a CTE, and it must not use a correlated subquery in the `SELECT` clause. The result shown is the actual top 10 rows.
+Rules:
+
+- it must use a CTE;
+- it must not use a correlated subquery in the `SELECT` clause;
+- it returns the top 10 authors, sorted by quote count and then by author name.
 
 ## Files
 
-| File                              | Purpose                                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------------------------- |
-| `schema-and-seed.sql`             | Creates the `Quotes` table (with `CreatedAt`) and inserts 31 sample quotes from 12 authors |
-| `top-authors.sql`                 | **The solution**: two CTEs plus a JOIN, returning the top 10                                |
-| `verify.sql`                      | Independent checks of the solution, including the timestamp tie-breaker                     |
-| `evidences/01-top-10-results.txt` | Actual output of the seed script and the solution                                           |
-| `evidences/02-verification.txt`   | Actual output of the checks                                                                 |
-| `.gitignore`                      | Excludes `quotes-day7.db`, which is generated from the script                               |
+| File                              | Purpose                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------- |
+| `seed.sql`                        | Inserts the 22 sample quotes (6 authors) into the real `Quotes` table                 |
+| `top-authors.sql`                 | **The solution**: two CTEs and a JOIN, returning the top 10                           |
+| `verify.sql`                      | Independent, read-only checks of the data and of the solution's output                |
+| `evidences/01-top-10-results.txt` | Actual output of `top-authors.sql`                                                    |
+| `evidences/02-verification.txt`   | Actual output of `verify.sql`                                                         |
 
-## Why a new database
+## Database
 
-The existing Week 1 databases could not produce a meaningful top 10:
+The exercise runs against the **real Quotes API database**, `Day7/QuotesApi/quotes.db`.
 
-- `Day4/piece5/QuotesApi/quotes.db` has the newest schema but **0 quotes**.
-- The Day 1 databases have at most **2 quotes from 2 authors**, with one quote each.
-- SQL Server was only used through Testcontainers in the tests, so it is deleted after each run.
+- `Day7/QuotesApi` is a copy of the Day 5 API (`Day5/piece2/QuotesApi`), so Day 5 stays unchanged.
+- The database is created by the API's EF Core migrations. `__EFMigrationsHistory` lists all 7, the last one being `20261214103016_AddQuoteCreatedAt`.
+- That last migration was added for this exercise. The API had no creation time for quotes, and "most recent" needs one:
+  - `Quote.CreatedAt` is a `DateTimeOffset`;
+  - the POST endpoint sets it from the server clock (`IClock.UtcNow`), never from the request body;
+  - quotes that already existed when the migration ran receive the fixed default `2026-12-14 00:00:00+00:00`.
+- `quotes.db` is ignored by Git (`Day7/.gitignore`), like every local database in this repository.
 
-To leave earlier days untouched, I created a separate SQLite database, `quotes-day7.db`, with the `Quotes` schema and new sample data.
+### `Quotes` table
 
-## Schema
-
-The first four columns copy the Quotes API schema (`Day5/piece2/QuotesApi` migrations). `CreatedAt` is a **practice-only addition**:
+The actual definition stored in the database:
 
 ```sql
 CREATE TABLE "Quotes" (
-    "Id"              INTEGER NOT NULL CONSTRAINT "PK_Quotes" PRIMARY KEY AUTOINCREMENT,
-    "Author"          TEXT    NOT NULL,
-    "Text"            TEXT    NOT NULL,
-    "CreatedByUserId" TEXT    NULL,
-    "CreatedAt"       TEXT    NOT NULL
-);
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Quotes" PRIMARY KEY AUTOINCREMENT,
+    "Author" TEXT NOT NULL,
+    "Text" TEXT NOT NULL
+, "CreatedByUserId" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT '2026-12-14 00:00:00+00:00')
 ```
 
-- **Author is a column, not a table.** There is no `Authors` table, so authors are grouped by the `Author` text value.
-- **`CreatedAt` does not exist in the Quotes API.** The API only has `CreatedByUserId`, which records *who* created a quote, not *when*. In the API this column would be added by an EF Core migration, as a `DateTimeOffset`. Here it exists only in the Day 7 practice table, and the API and its databases are unchanged.
-- **Storage:** SQLite has no date type, so `CreatedAt` is ISO-8601 UTC text, for example `2026-11-10 10:00:00`. In this fixed format, comparing the text sorts dates correctly, and `julianday()` can read it.
+The last two columns appear on the final line because they were added later by `ALTER TABLE` migrations.
 
-## Sample timestamps and "most recent"
+| Column            | Type (SQLite) | Meaning                                                                    |
+| ----------------- | ------------- | -------------------------------------------------------------------------- |
+| `Id`              | INTEGER       | Primary key, auto-increment                                                |
+| `Author`          | TEXT          | Author name. There is no `Authors` table: authors are grouped by this text |
+| `Text`            | TEXT          | The quote                                                                  |
+| `CreatedByUserId` | TEXT, NULL    | User Id from the login token; NULL for the sample quotes                   |
+| `CreatedAt`       | TEXT          | Creation time, UTC                                                         |
 
-**"Most recent" means the latest `CreatedAt`. `Id DESC` breaks ties when an author has two quotes with the same timestamp.**
+**How `CreatedAt` is stored.** SQLite has no date type, so EF Core stores the `DateTimeOffset` as text in the format `yyyy-MM-dd HH:mm:ss[.fraction]+00:00`. For example:
 
-The timestamps are **invented sample data**, chosen to be realistic and checkable:
+- `2026-11-28 18:45:00+00:00`;
+- `2026-11-20 08:30:00.5+00:00`, where EF Core writes half a second as `.5`.
 
-- **Chronological:** a higher `Id` never has an earlier `CreatedAt`. The dates run from 2026-01-05 to 2026-11-10.
-- **Varied gaps:**
-  - consecutive quotes are about 7 hours to 21.5 days apart;
-  - an author's consecutive quotes are 0 (the tie below) to about 193 days apart;
-  - the shortest non-zero gap is Mark Twain's Ids 22 and 23, about 7.4 hours apart on the same day.
-- **One deliberate tie:** Albert Einstein's Ids 30 and 31 share `2026-11-10 10:00:00`, as if they were imported in one batch.
-  - Ordering by `CreatedAt DESC` alone could pick either one.
-  - `Id DESC` makes the choice fixed: Id 31, "The important thing is not to stop questioning."
+Every value is UTC, so comparing the text gives the same order as comparing the times. `verify.sql` checks this on every pair of rows (section 2: 0 order inversions), including the `.5` case.
 
-**How this differs from the first version:**
+### Sample data (`seed.sql`)
 
-- The first version had no timestamp, so the highest `Id` stood in for "most recent". Ids only describe insert order, and they would be wrong if rows were imported with explicit Ids. Using `CreatedAt` removes that weakness.
-- To make a same-author tie possible without breaking the chronological order, two quotes swapped positions:
-  - Einstein's "Try not to become a man of success…" moved from Id 23 to Id 30;
-  - Mark Twain's "The man who does not read…" moved from Id 30 to Id 23.
-- The quotes, authors and counts are otherwise unchanged. Because of the swap, Mark Twain's latest quote now has Id 23 instead of 30; it is the same quote.
+All application tables were empty, so `seed.sql` inserts 22 quotes. It writes to the `Quotes` table only.
+
+- The Ids are explicit (1–22), so the expected results are fixed. Running the script a second time fails on the primary key instead of inserting duplicates.
+- Every `CreatedAt` value is UTC and earlier than the migration default, so no sample quote can be mistaken for a back-filled row.
+- `CreatedByUserId` is NULL on every sample quote.
+- The data contains deliberate traps:
+
+| Case                         | Data                                                                                         | What it proves                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Same-author timestamp tie    | Einstein Ids 5 and 6 share `2026-11-28 18:45:00+00:00`                                       | `Id DESC` must pick Id 6                             |
+| Id order is not time order   | Twain's highest Id (11) is his **oldest** quote; his latest is Id 8                          | ordering by Id instead of `CreatedAt` would be wrong |
+| One second apart             | Angelou Id 15 at `23:59:59`, Id 14 at `00:00:00` the next day                                | the later date wins even though Id 15 is higher      |
+| Fractional seconds           | Confucius Id 17 at `08:30:00.5`, Id 18 at `08:30:00`                                         | text ordering handles EF Core's fraction format      |
+| Same time, different authors | Marcus Aurelius Id 20 and Oscar Wilde Id 21 share `2026-11-25 12:00:00+00:00`                | each author is ranked separately                     |
+| Equal counts                 | Marcus Aurelius and Oscar Wilde both have 2 quotes                                           | `Author ASC` is needed to fix their order            |
 
 ## Solution (`top-authors.sql`)
 
@@ -111,23 +122,47 @@ ORDER BY
 LIMIT 10;
 ```
 
+`LatestQuoteId` is not strictly required. It is included so the result can be checked by Id.
+
 ### How it works
 
-1. **`RankedQuotes` (window function).**
-   - `ROW_NUMBER() OVER (PARTITION BY Author ORDER BY CreatedAt DESC, Id DESC)` numbers each author's quotes separately. Number 1 goes to the latest `CreatedAt`, or to the higher `Id` when two timestamps are equal.
-   - `PARTITION BY` restarts the numbering for every author.
-   - Unlike `GROUP BY`, a window function keeps every row, so the quote's `Text` and `CreatedAt` are still available.
-   - `ROW_NUMBER()` always gives exactly one row number 1 per author. `RANK()` would give *both* tied rows rank 1 if the tie-breaker were missing.
-2. **`AuthorCounts` (aggregate).** `GROUP BY Author` with `COUNT(*)` collapses the table to one row per author with their total.
-3. **JOIN.**
-   - Joining on `Author` with `RowNum = 1` keeps exactly one ranked row per author, their latest quote.
-   - Every author appears in both CTEs, so an inner `JOIN` loses nobody.
-4. **Ordering.**
-   - `QuoteCount DESC` puts the authors with the most quotes first.
-   - `Author ASC` breaks ties (for example the five authors with 2 quotes), so the result is the same on every run.
-   - `LIMIT 10` keeps the top 10.
+#### 1. `RankedQuotes`: `ROW_NUMBER()` and `PARTITION BY` find the latest quote
 
-### Why no correlated subquery
+```sql
+ROW_NUMBER() OVER (PARTITION BY "Author" ORDER BY "CreatedAt" DESC, "Id" DESC)
+```
+
+- `PARTITION BY "Author"` splits the rows into one group per author, and the numbering restarts at 1 in every group.
+- `ORDER BY "CreatedAt" DESC` numbers each author's quotes newest first, so row number **1** is the latest quote.
+- `ROW_NUMBER()` gives every row a different number, even when two timestamps are equal. Each author therefore has exactly one row number 1. `RANK()` would give two tied rows the same rank 1 if no tie-breaker were present.
+- A window function, unlike `GROUP BY`, keeps every row. The quote's `Text` and `CreatedAt` are still available next to the row number.
+
+#### 2. Why `CreatedAt DESC, Id DESC`
+
+- `CreatedAt DESC` is the definition of "most recent".
+- `Id DESC` is only a **tie-breaker**. If two of an author's quotes have exactly the same `CreatedAt`, the one inserted later (higher Id) wins.
+  - In the data, Einstein's Ids 5 and 6 share `2026-11-28 18:45:00+00:00`, so Id 6 is selected.
+  - Without `Id DESC`, SQLite could return either row, and the result could change between runs.
+- `Id` alone would be wrong as "most recent": Ids only describe insert order. Twain's highest Id (11) is his oldest quote; his latest is Id 8.
+
+#### 3. `AuthorCounts`: why `GROUP BY` and `COUNT()`
+
+- `GROUP BY "Author"` collapses the table to one row per author, and `COUNT(*)` counts the rows in each group.
+- The count is calculated in its **own** CTE, from all of the author's rows. It is never affected by which row is ranked first.
+
+#### 4. The JOIN
+
+- `JOIN RankedQuotes ... ON rq."Author" = ac."Author" AND rq."RowNum" = 1` matches every author's count with that author's row number 1. The result is exactly one row per author.
+- Every author appears in both CTEs, because both read the same table, so the inner `JOIN` loses nobody.
+- The filter `RowNum = 1` cannot go in the `WHERE` clause of the CTE that calculates it: window functions are calculated after `WHERE`. Calculating `RowNum` in a CTE first lets the outer query filter on it.
+
+#### 5. `ORDER BY` and `LIMIT`
+
+- `QuoteCount DESC` puts the authors with the most quotes first.
+- `Author ASC` breaks ties between equal counts, so Marcus Aurelius (2) comes before Oscar Wilde (2) on every run.
+- `LIMIT 10` keeps at most 10 rows. **The database has only 6 authors, so all 6 are returned.**
+
+### Why a CTE instead of a correlated subquery
 
 A correlated subquery in the `SELECT` list would look like this:
 
@@ -138,79 +173,109 @@ SELECT Author,
 FROM ...
 ```
 
-It runs once for **every outer row**. The CTE version reads the table once for the window function and once for the aggregate, then joins the two sets.
+- It runs once for **every outer row**, and it needs a second correlated subquery for the timestamp.
+- The CTE version reads the table once for the ranking and once for the counts, then joins two sets.
+- Each step has a name (`RankedQuotes`, `AuthorCounts`), and the query reads from top to bottom like the steps of the problem.
+- It is still one statement: the CTEs exist only while the query runs.
 
-### Why a CTE is appropriate
-
-- **Readability:** each step has a name (`RankedQuotes`, `AuthorCounts`), and the query reads from top to bottom like the steps of the problem.
-- **Filtering a window result:** a window function cannot be filtered in the `WHERE` clause of its own `SELECT`, because the window is calculated after `WHERE`. The CTE first calculates `RowNum`, then the outer query can filter on `RowNum = 1`.
-- **Separation:** the two jobs, "latest quote" and "count", are independent, and each CTE does one of them.
-- **Still one statement:** the CTEs exist only while this query runs.
-
-## Actual result (top 10)
+## Actual result
 
 From `evidences/01-top-10-results.txt` (SQLite 3.49.1):
 
-| Author          | QuoteCount | LatestQuoteId | LatestCreatedAt     | LatestQuote                                                                                                         |
-| --------------- | ---------- | ------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Albert Einstein | 5          | 31            | 2026-11-10 10:00:00 | The important thing is not to stop questioning.                                                                     |
-| Mark Twain      | 4          | 23            | 2026-07-16 16:30:00 | The man who does not read has no advantage over the man who cannot read.                                            |
-| Maya Angelou    | 4          | 28            | 2026-10-14 11:30:00 | We delight in the beauty of the butterfly, but rarely admit the changes it has gone through to achieve that beauty. |
-| Confucius       | 3          | 26            | 2026-09-09 09:20:00 | Our greatest glory is not in never falling, but in rising every time we fall.                                       |
-| Oscar Wilde     | 3          | 29            | 2026-10-27 18:15:00 | To live is the rarest thing in the world. Most people exist, that is all.                                           |
-| Abraham Lincoln | 2          | 27            | 2026-09-30 15:00:00 | I am a slow walker, but I never walk back.                                                                          |
-| Mahatma Gandhi  | 2          | 25            | 2026-08-22 13:45:00 | The weak can never forgive. Forgiveness is the attribute of the strong.                                             |
-| Marie Curie     | 2          | 24            | 2026-08-04 10:10:00 | Be less curious about people and more curious about ideas.                                                          |
-| Nelson Mandela  | 2          | 19            | 2026-06-11 11:20:00 | Education is the most powerful weapon which you can use to change the world.                                        |
-| Steve Jobs      | 2          | 21            | 2026-07-15 17:55:00 | Design is not just what it looks like and feels like. Design is how it works.                                       |
+| Author          | QuoteCount | LatestQuoteId | LatestCreatedAt             | LatestQuote                                                             |
+| --------------- | ---------- | ------------- | --------------------------- | ----------------------------------------------------------------------- |
+| Albert Einstein | 6          | 6             | 2026-11-28 18:45:00+00:00   | Weakness of attitude becomes weakness of character.                     |
+| Mark Twain      | 5          | 8             | 2026-12-05 16:20:00+00:00   | If you tell the truth, you don't have to remember anything.             |
+| Maya Angelou    | 4          | 14            | 2026-12-01 00:00:00+00:00   | You will face many defeats in life, but never let yourself be defeated. |
+| Confucius       | 3          | 17            | 2026-11-20 08:30:00.5+00:00 | Real knowledge is to know the extent of one's ignorance.                |
+| Marcus Aurelius | 2          | 20            | 2026-11-25 12:00:00+00:00   | Waste no more time arguing about what a good man should be. Be one.     |
+| Oscar Wilde     | 2          | 21            | 2026-11-25 12:00:00+00:00   | To love oneself is the beginning of a lifelong romance.                 |
 
-- **Einstein's row shows the tie-breaker:** Ids 30 and 31 have the same `CreatedAt`, and Id 31 is selected.
-- **Outside the top 10:** Benjamin Franklin and Lao Tzu (1 quote each) are ranks 11 and 12. The 10th row has 2 quotes and the 11th has 1, so the top-10 boundary does not depend on the tie-break.
+- **6 rows, not 10:** only 6 authors exist in the database.
+- **Einstein:** Id 6 wins the tie with Id 5.
+- **Mark Twain:** Id 8 is selected, not his highest Id, 11.
+- **Maya Angelou:** Id 14 is selected, not Id 15, which is one second earlier.
+- **Confucius:** Id 17 at `08:30:00.5` is selected, not Id 18 at `08:30:00`.
+- **Marcus Aurelius and Oscar Wilde:** both have 2 quotes, so they are ordered by name.
 
-## Why a CTE over a correlated subquery?
+These are exactly the values worked out from `seed.sql` before the query was run.
 
-The CTEs calculate each author's quote count and rank their quotes in a set-based manner, then join the results. This avoids repeating a correlated lookup for every author and makes the query easier to read, maintain and extend.
+## Verification (`verify.sql`)
 
-## Verification
+`verify.sql` is read-only: every statement is a `SELECT` or a read-only `PRAGMA`. Its expected values come from `seed.sql`, not from the query's output. The actual output is in `evidences/02-verification.txt`.
 
-From both evidence files:
+| Section | Check                                                                                            | Result                                                                    |
+| ------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| 1       | Right database: migrations and the `CreatedAt` column                                           | 7 migrations, latest `AddQuoteCreatedAt`; `CreatedAt` TEXT, NOT NULL      |
+| 2       | Data quality                                                                                     | 22 quotes, 6 authors, 22 NULL owners, 0 unparseable, 0 non-UTC            |
+| 2       | Text order equals time order (every pair of rows)                                                | **0** inversions                                                          |
+| 3       | Quote counts per author, against `seed.sql`                                                      | 6 of 6 match                                                              |
+| 4       | Latest quote per author **without** a window function (`GROUP BY` + `MAX`, then the highest Id) | 6 of 6 match                                                              |
+| 5a      | Same-author timestamp ties                                                                       | One: Einstein, Ids 5 and 6                                                |
+| 5b      | Einstein's ranking                                                                               | Id 6 → 1, Id 5 → 2, Id 4 → 3                                              |
+| 5c      | Latest by time compared with highest Id                                                          | Different for Confucius, Twain, Angelou and Wilde, as designed            |
+| 5d      | Confucius 17 vs 18                                                                               | Later as text and as time; difference 0.5 seconds                         |
+| 6a      | Final output, row by row: position, author, count, Id, timestamp                                 | 6 of 6 match                                                              |
+| 6b      | Final output: one row per author, and the right text for each Id                                 | 6 rows, 6 authors, 0 text mismatches                                      |
 
-- `evidences/01-top-10-results.txt`: the query runs and returns 10 rows;
-- `evidences/02-verification.txt`: totals, timestamp quality, per-author counts, the tie-breaker and the independent comparisons.
-
-| Check                                                                                              | Result                                                                      |
-| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| The query runs without errors                                                                      | Yes                                                                         |
-| Number of rows returned                                                                            | **10**                                                                      |
-| Totals in the table                                                                                | 31 quotes, 12 authors                                                       |
-| Invalid or missing `CreatedAt` values                                                              | **0**                                                                       |
-| Timestamps out of order (a later Id with an earlier `CreatedAt`)                                   | **0**                                                                       |
-| Counts and latest timestamp per author                                                             | Correct for all 12 (for example Einstein: Ids 1,7,15,30,31, count 5)        |
-| Same-author timestamp ties                                                                         | 1: Albert Einstein, Ids 30 and 31 at `2026-11-10 10:00:00`                  |
-| Row selected for the tie                                                                           | **Id 31**, the higher Id, as `Id DESC` requires                             |
-| Same result by `GROUP BY` only (latest `CreatedAt`, then highest Id among rows at that time)       | **0 mismatches** in both directions (`EXCEPT`)                              |
-| Same result as the original "highest Id" rule                                                      | **0 mismatches** in both directions, as expected for chronological sample data |
+Section 6 contains a copy of the `top-authors.sql` statement. The two must be kept identical.
 
 ## How to run
 
-The SQLite command-line tool (`sqlite3`) was not installed on this machine. I ran the scripts with a small .NET program that uses `Microsoft.Data.Sqlite` (SQLite 3.49.1). It runs each file and prints every result set as a table. With `sqlite3`, the equivalent is:
+The SQLite command-line tool (`sqlite3`) is **not installed** on this machine. The steps below are the ones actually used.
+
+**1. Make a copy of the database (PowerShell, from the repository root).**
+
+The live database uses WAL mode: opening it, even read-only, creates `quotes.db-wal` and `quotes.db-shm` next to it. The checks therefore run on a byte-identical copy:
 
 ```powershell
-cd Day7\piece1
-Remove-Item quotes-day7.db -ErrorAction SilentlyContinue
-Get-Content schema-and-seed.sql -Raw | sqlite3 quotes-day7.db
-Get-Content top-authors.sql -Raw | sqlite3 -header -column quotes-day7.db
-Get-Content verify.sql -Raw | sqlite3 -header -column quotes-day7.db
+$copy = "$env:TEMP\day7-piece1\quotes.db"
+New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
+Copy-Item Day7\QuotesApi\quotes.db $copy -Force
+(Get-FileHash Day7\QuotesApi\quotes.db).Hash
+(Get-FileHash $copy).Hash
 ```
 
-**SQL Server:** the same query works, with two changes:
-- `LIMIT 10` becomes `SELECT TOP (10) ...` or `OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY`;
-- `CreatedAt` would be a `datetime2` or `datetimeoffset` column instead of text.
+The two hashes must be equal; both were `9C8FD9D0…F87267`. `quotes.db-wal` was 0 bytes, so `quotes.db` alone held all the data. (The evidence run used the same commands with a different temporary folder.)
 
-VS Code's SQL Server extension underlines `LIMIT` and other SQLite-only syntax. These are dialect warnings: the scripts run without errors in SQLite.
+**2. Run the SQL files on the copy.**
+
+- The scripts were run with a small .NET console program that uses `Microsoft.Data.Sqlite` (SQLite 3.49.1). It opens the copy read-only (`Mode=ReadOnly`), runs each file, and prints every result set as a table. That program is a local helper and is not part of this repository.
+- Any SQLite client can run the files instead: open the copy, then run `top-authors.sql` and then `verify.sql`.
+- Compare the output with the two evidence files.
+
+**`seed.sql` was run once, on the live database**, when the `Quotes` table was empty. Do not run it again: it would fail on the primary key, by design.
+
+**VS Code warnings.** The SQL Server extension (`ms-mssql.mssql`) underlines `LIMIT` and other SQLite-only syntax. These are dialect warnings: the scripts run without errors in SQLite.
+
+**SQL Server.** The same query works with two changes:
+
+- `LIMIT 10` becomes `SELECT TOP (10) ...` or `OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY`;
+- `CreatedAt` is a `datetimeoffset` column (the API's SQL Server migration).
 
 ## Notes
 
-- The quotes are popular sample data; the attributions are not checked against sources.
-- Grouping by text treats `"Mark Twain"` and `"mark twain "` as different authors. A real Authors table with a foreign key, or normalised names, would avoid this.
-- On a large table, an index on `(Author, CreatedAt DESC, Id DESC)` would support the partitioned ranking.
+- **Author names are compared as text.** `"Mark Twain"` and `"mark twain "` would count as two different authors. A real `Authors` table with a foreign key, or normalised names, would avoid this.
+- **No index on `Author` or `CreatedAt`.** That is fine for 22 rows. On a large table, an index on `(Author, CreatedAt DESC, Id DESC)` would support the ranking.
+- **EF Core and SQLite.** EF Core cannot translate LINQ that sorts or compares `DateTimeOffset` on SQLite. This exercise uses plain SQL, so it is not affected, but an API endpoint such as "latest quotes" would need to handle it.
+- **The sample quotes** are well-known and commonly attributed to these authors; the attributions were not checked against original sources.
+
+## Interview questions
+
+**Why use `ROW_NUMBER()` and not `MAX(CreatedAt)`?**
+`MAX` returns only the timestamp. To get the quote's text, the table would have to be joined back on author and timestamp. That join returns **two** rows when two quotes share the latest timestamp, as Einstein's do. `ROW_NUMBER()` with a tie-breaker always returns exactly one row.
+
+**What is the difference between `ROW_NUMBER()`, `RANK()` and `DENSE_RANK()`?**
+For tied values, `ROW_NUMBER()` still gives different numbers (1, 2). `RANK()` gives the same rank and then skips (1, 1, 3). `DENSE_RANK()` gives the same rank without skipping (1, 1, 2).
+
+**Why can't you write `WHERE ROW_NUMBER() OVER (...) = 1`?**
+Window functions are calculated after `WHERE`, so `WHERE` cannot see them. The row number has to be calculated first, in a CTE or a subquery, and filtered outside.
+
+**Why is ordering by `Id` not the same as "most recent"?**
+`Id` shows insert order, not creation time. Imports, explicit Ids or back-filled rows break the link. In this data, Twain's highest Id is his oldest quote.
+
+**Why is the result deterministic?**
+Every ordering has a unique final key. Inside an author, `Id` breaks timestamp ties. In the result, `Author` breaks quote-count ties.
+
+**Is a CTE faster than a subquery?**
+Not necessarily. In SQLite a CTE that is used once is usually expanded into the main query like a subquery. Its main benefit is readability: each step is named and can be checked on its own.

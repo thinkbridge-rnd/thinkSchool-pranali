@@ -1,18 +1,25 @@
-SQLite 3.49.1 | database: quotes-day7.db
+Day 7 Piece 1 - actual output of top-authors.sql
 
-### schema-and-seed.sql
+Database : Day7/QuotesApi/quotes.db - the real Quotes API database
+           (7 EF Core migrations applied, including AddQuoteCreatedAt;
+            22 quotes from 6 authors inserted by seed.sql)
+Run on   : 2026-12-14, read-only, against a byte-identical copy of the database
+           (SHA-256 9C8FD9D0E696D780E117B0CDE79DB273C0E8F2CC4BA933DB9E29D299F2F87267),
+           because the live database uses WAL mode
+Engine   : SQLite 3.49.1 (Microsoft.Data.Sqlite)
+Result   : 6 rows. Only 6 authors exist in the database, so all of them are returned;
+           LIMIT 10 would allow up to 10.
+
+---- output (unedited) ----
+SQLite 3.49.1 | database: quotes.db (read-only)
 
 ### top-authors.sql
-| Author          | QuoteCount | LatestQuoteId | LatestCreatedAt     | LatestQuote                                                                                                         |
-|-----------------|------------|---------------|---------------------|---------------------------------------------------------------------------------------------------------------------|
-| Albert Einstein | 5          | 31            | 2026-11-10 10:00:00 | The important thing is not to stop questioning.                                                                     |
-| Mark Twain      | 4          | 23            | 2026-07-16 16:30:00 | The man who does not read has no advantage over the man who cannot read.                                            |
-| Maya Angelou    | 4          | 28            | 2026-10-14 11:30:00 | We delight in the beauty of the butterfly, but rarely admit the changes it has gone through to achieve that beauty. |
-| Confucius       | 3          | 26            | 2026-09-09 09:20:00 | Our greatest glory is not in never falling, but in rising every time we fall.                                       |
-| Oscar Wilde     | 3          | 29            | 2026-10-27 18:15:00 | To live is the rarest thing in the world. Most people exist, that is all.                                           |
-| Abraham Lincoln | 2          | 27            | 2026-09-30 15:00:00 | I am a slow walker, but I never walk back.                                                                          |
-| Mahatma Gandhi  | 2          | 25            | 2026-08-22 13:45:00 | The weak can never forgive. Forgiveness is the attribute of the strong.                                             |
-| Marie Curie     | 2          | 24            | 2026-08-04 10:10:00 | Be less curious about people and more curious about ideas.                                                          |
-| Nelson Mandela  | 2          | 19            | 2026-06-11 11:20:00 | Education is the most powerful weapon which you can use to change the world.                                        |
-| Steve Jobs      | 2          | 21            | 2026-07-15 17:55:00 | Design is not just what it looks like and feels like. Design is how it works.                                       |
-(10 rows)
+| Author          | QuoteCount | LatestQuoteId | LatestCreatedAt             | LatestQuote                                                             |
+|-----------------|------------|---------------|-----------------------------|-------------------------------------------------------------------------|
+| Albert Einstein | 6          | 6             | 2026-11-28 18:45:00+00:00   | Weakness of attitude becomes weakness of character.                     |
+| Mark Twain      | 5          | 8             | 2026-12-05 16:20:00+00:00   | If you tell the truth, you don't have to remember anything.             |
+| Maya Angelou    | 4          | 14            | 2026-12-01 00:00:00+00:00   | You will face many defeats in life, but never let yourself be defeated. |
+| Confucius       | 3          | 17            | 2026-11-20 08:30:00.5+00:00 | Real knowledge is to know the extent of one's ignorance.                |
+| Marcus Aurelius | 2          | 20            | 2026-11-25 12:00:00+00:00   | Waste no more time arguing about what a good man should be. Be one.     |
+| Oscar Wilde     | 2          | 21            | 2026-11-25 12:00:00+00:00   | To love oneself is the beginning of a lifelong romance.                 |
+(6 rows)

@@ -1,6 +1,9 @@
 -- Day 7, Piece 1: each author with their quote count and most recent quote.
+-- Database: Day7/QuotesApi/quotes.db (the real Quotes API database, seeded by seed.sql).
 -- "Most recent" = latest CreatedAt; Id DESC breaks ties between equal timestamps.
 -- Two CTEs, one JOIN, no correlated subquery.
+-- CreatedAt is UTC text written by EF Core ('yyyy-MM-dd HH:mm:ss[.fraction]+00:00'),
+-- so comparing the text sorts it in time order (checked in verify.sql, section 2).
 
 WITH RankedQuotes AS (
     -- Rank every author's quotes, newest first (latest CreatedAt, then highest Id).
