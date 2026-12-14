@@ -1,14 +1,18 @@
 -- Day 7, Piece 1: each author with their quote count and most recent quote.
--- "Most recent" = highest Id (the Quotes table has no created-at column).
+-- "Most recent" = latest CreatedAt; Id DESC breaks ties between equal timestamps.
 -- Two CTEs, one JOIN, no correlated subquery.
 
 WITH RankedQuotes AS (
-    -- Rank every author's quotes, newest (highest Id) first.
+    -- Rank every author's quotes, newest first (latest CreatedAt, then highest Id).
     SELECT
         "Id",
         "Author",
         "Text",
-        ROW_NUMBER() OVER (PARTITION BY "Author" ORDER BY "Id" DESC) AS "RowNum"
+        "CreatedAt",
+        ROW_NUMBER() OVER (
+            PARTITION BY "Author"
+            ORDER BY "CreatedAt" DESC, "Id" DESC
+        ) AS "RowNum"
     FROM "Quotes"
 ),
 AuthorCounts AS (
@@ -22,8 +26,9 @@ AuthorCounts AS (
 SELECT
     ac."Author",
     ac."QuoteCount",
-    rq."Id"   AS "LatestQuoteId",
-    rq."Text" AS "LatestQuote"
+    rq."Id"        AS "LatestQuoteId",
+    rq."CreatedAt" AS "LatestCreatedAt",
+    rq."Text"      AS "LatestQuote"
 FROM AuthorCounts AS ac
 JOIN RankedQuotes AS rq
     ON  rq."Author" = ac."Author"
