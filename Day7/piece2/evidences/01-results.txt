@@ -1,37 +1,42 @@
-SQLite 3.49.1 | database: quotes-day7.db (read-only)
+Day 7 Piece 2 - actual output of running-count-gaps.sql
+
+Database : Day7/QuotesApi/quotes.db - the real Quotes API database
+           (the 22 quotes from 6 authors inserted by Day7/piece1/seed.sql)
+Run on   : 2026-12-14, read-only, against a byte-identical copy of the database
+           (SHA-256 9C8FD9D0E696D780E117B0CDE79DB273C0E8F2CC4BA933DB9E29D299F2F87267),
+           because the live database uses WAL mode. The live hash was the same afterwards.
+Engine   : SQLite 3.49.1 (Microsoft.Data.Sqlite)
+Result   : 22 rows, one per quote, grouped by author in time order.
+           GapDays and GapSeconds are NULL on each author's first quote (6 rows).
+           Three gaps round to 0 days; GapSeconds shows 0 (Einstein 5 -> 6, same timestamp),
+           0.5 (Confucius 18 -> 17) and 1 (Angelou 15 -> 14).
+
+---- output (unedited) ----
+SQLite 3.49.1 | database: quotes.db (read-only)
 
 ### running-count-gaps.sql
-| Author            | Id | CreatedAt           | Text                                                                                                                | RunningCount | PreviousCreatedAt   | GapDays |
-|-------------------|----|---------------------|---------------------------------------------------------------------------------------------------------------------|--------------|---------------------|---------|
-| Abraham Lincoln   | 11 | 2026-03-21 07:50:00 | Whatever you are, be a good one.                                                                                    | 1            | NULL                | NULL    |
-| Abraham Lincoln   | 27 | 2026-09-30 15:00:00 | I am a slow walker, but I never walk back.                                                                          | 2            | 2026-03-21 07:50:00 | 193.3   |
-| Albert Einstein   | 1  | 2026-01-05 09:15:00 | Imagination is more important than knowledge.                                                                       | 1            | NULL                | NULL    |
-| Albert Einstein   | 7  | 2026-02-03 10:20:00 | Life is like riding a bicycle. To keep your balance you must keep moving.                                           | 2            | 2026-01-05 09:15:00 | 29.05   |
-| Albert Einstein   | 15 | 2026-05-06 10:45:00 | A person who never made a mistake never tried anything new.                                                         | 3            | 2026-02-03 10:20:00 | 92.02   |
-| Albert Einstein   | 30 | 2026-11-10 10:00:00 | Try not to become a man of success, but rather try to become a man of value.                                        | 4            | 2026-05-06 10:45:00 | 187.97  |
-| Albert Einstein   | 31 | 2026-11-10 10:00:00 | The important thing is not to stop questioning.                                                                     | 5            | 2026-11-10 10:00:00 | 0       |
-| Benjamin Franklin | 18 | 2026-06-10 14:00:00 | Well done is better than well said.                                                                                 | 1            | NULL                | NULL    |
-| Confucius         | 5  | 2026-01-20 11:00:00 | It does not matter how slowly you go as long as you do not stop.                                                    | 1            | NULL                | NULL    |
-| Confucius         | 16 | 2026-05-07 21:10:00 | Real knowledge is to know the extent of one's ignorance.                                                            | 2            | 2026-01-20 11:00:00 | 107.42  |
-| Confucius         | 26 | 2026-09-09 09:20:00 | Our greatest glory is not in never falling, but in rising every time we fall.                                       | 3            | 2026-05-07 21:10:00 | 124.51  |
-| Lao Tzu           | 13 | 2026-04-03 08:15:00 | A journey of a thousand miles begins with a single step.                                                            | 1            | NULL                | NULL    |
-| Mahatma Gandhi    | 10 | 2026-03-04 18:25:00 | Be the change that you wish to see in the world.                                                                    | 1            | NULL                | NULL    |
-| Mahatma Gandhi    | 25 | 2026-08-22 13:45:00 | The weak can never forgive. Forgiveness is the attribute of the strong.                                             | 2            | 2026-03-04 18:25:00 | 170.81  |
-| Marie Curie       | 9  | 2026-03-01 09:00:00 | Nothing in life is to be feared, it is only to be understood.                                                       | 1            | NULL                | NULL    |
-| Marie Curie       | 24 | 2026-08-04 10:10:00 | Be less curious about people and more curious about ideas.                                                          | 2            | 2026-03-01 09:00:00 | 156.05  |
-| Mark Twain        | 3  | 2026-01-09 08:05:00 | The secret of getting ahead is getting started.                                                                     | 1            | NULL                | NULL    |
-| Mark Twain        | 14 | 2026-04-18 15:05:00 | Kindness is the language which the deaf can hear and the blind can see.                                             | 2            | 2026-01-09 08:05:00 | 99.29   |
-| Mark Twain        | 22 | 2026-07-16 09:05:00 | Whenever you find yourself on the side of the majority, it is time to pause and reflect.                            | 3            | 2026-04-18 15:05:00 | 88.75   |
-| Mark Twain        | 23 | 2026-07-16 16:30:00 | The man who does not read has no advantage over the man who cannot read.                                            | 4            | 2026-07-16 09:05:00 | 0.31    |
-| Maya Angelou      | 2  | 2026-01-06 14:40:00 | There is no greater agony than bearing an untold story inside you.                                                  | 1            | NULL                | NULL    |
-| Maya Angelou      | 12 | 2026-04-02 12:30:00 | Nothing will work unless you do.                                                                                    | 2            | 2026-01-06 14:40:00 | 85.91   |
-| Maya Angelou      | 20 | 2026-07-01 08:40:00 | If you don't like something, change it. If you can't change it, change your attitude.                               | 3            | 2026-04-02 12:30:00 | 89.84   |
-| Maya Angelou      | 28 | 2026-10-14 11:30:00 | We delight in the beauty of the butterfly, but rarely admit the changes it has gone through to achieve that beauty. | 4            | 2026-07-01 08:40:00 | 105.12  |
-| Nelson Mandela    | 6  | 2026-02-02 16:45:00 | It always seems impossible until it's done.                                                                         | 1            | NULL                | NULL    |
-| Nelson Mandela    | 19 | 2026-06-11 11:20:00 | Education is the most powerful weapon which you can use to change the world.                                        | 2            | 2026-02-02 16:45:00 | 128.77  |
-| Oscar Wilde       | 4  | 2026-01-14 19:30:00 | Be yourself; everyone else is already taken.                                                                        | 1            | NULL                | NULL    |
-| Oscar Wilde       | 17 | 2026-05-29 09:35:00 | Experience is simply the name we give our mistakes.                                                                 | 2            | 2026-01-14 19:30:00 | 134.59  |
-| Oscar Wilde       | 29 | 2026-10-27 18:15:00 | To live is the rarest thing in the world. Most people exist, that is all.                                           | 3            | 2026-05-29 09:35:00 | 151.36  |
-| Steve Jobs        | 8  | 2026-02-17 13:10:00 | Stay hungry, stay foolish.                                                                                          | 1            | NULL                | NULL    |
-| Steve Jobs        | 21 | 2026-07-15 17:55:00 | Design is not just what it looks like and feels like. Design is how it works.                                       | 2            | 2026-02-17 13:10:00 | 148.2   |
-(31 rows)
+| Author          | Id | CreatedAt                   | Text                                                                                                                | RunningCount | PreviousCreatedAt         | GapDays | GapSeconds |
+|-----------------|----|-----------------------------|---------------------------------------------------------------------------------------------------------------------|--------------|---------------------------|---------|------------|
+| Albert Einstein | 1  | 2026-10-02 09:00:00+00:00   | Imagination is more important than knowledge.                                                                       | 1            | NULL                      | NULL    | NULL       |
+| Albert Einstein | 2  | 2026-10-15 14:30:00+00:00   | Life is like riding a bicycle. To keep your balance you must keep moving.                                           | 2            | 2026-10-02 09:00:00+00:00 | 13.23   | 1143000    |
+| Albert Einstein | 3  | 2026-11-03 08:15:00+00:00   | Try not to become a man of success, but rather try to become a man of value.                                        | 3            | 2026-10-15 14:30:00+00:00 | 18.74   | 1619100    |
+| Albert Einstein | 4  | 2026-11-10 10:00:00+00:00   | Anyone who has never made a mistake has never tried anything new.                                                   | 4            | 2026-11-03 08:15:00+00:00 | 7.07    | 611100     |
+| Albert Einstein | 5  | 2026-11-28 18:45:00+00:00   | The important thing is not to stop questioning.                                                                     | 5            | 2026-11-10 10:00:00+00:00 | 18.36   | 1586700    |
+| Albert Einstein | 6  | 2026-11-28 18:45:00+00:00   | Weakness of attitude becomes weakness of character.                                                                 | 6            | 2026-11-28 18:45:00+00:00 | 0       | 0          |
+| Confucius       | 16 | 2026-10-12 06:45:00+00:00   | It does not matter how slowly you go as long as you do not stop.                                                    | 1            | NULL                      | NULL    | NULL       |
+| Confucius       | 18 | 2026-11-20 08:30:00+00:00   | Our greatest glory is not in never falling, but in rising every time we fall.                                       | 2            | 2026-10-12 06:45:00+00:00 | 39.07   | 3375900    |
+| Confucius       | 17 | 2026-11-20 08:30:00.5+00:00 | Real knowledge is to know the extent of one's ignorance.                                                            | 3            | 2026-11-20 08:30:00+00:00 | 0       | 0.5        |
+| Marcus Aurelius | 19 | 2026-10-25 17:00:00+00:00   | The happiness of your life depends upon the quality of your thoughts.                                               | 1            | NULL                      | NULL    | NULL       |
+| Marcus Aurelius | 20 | 2026-11-25 12:00:00+00:00   | Waste no more time arguing about what a good man should be. Be one.                                                 | 2            | 2026-10-25 17:00:00+00:00 | 30.79   | 2660400    |
+| Mark Twain      | 11 | 2026-10-01 06:00:00+00:00   | The man who does not read has no advantage over the man who cannot read.                                            | 1            | NULL                      | NULL    | NULL       |
+| Mark Twain      | 7  | 2026-10-05 07:30:00+00:00   | The secret of getting ahead is getting started.                                                                     | 2            | 2026-10-01 06:00:00+00:00 | 4.06    | 351000     |
+| Mark Twain      | 9  | 2026-10-20 11:00:00+00:00   | Kindness is the language which the deaf can hear and the blind can see.                                             | 3            | 2026-10-05 07:30:00+00:00 | 15.15   | 1308600    |
+| Mark Twain      | 10 | 2026-11-12 19:05:00+00:00   | Courage is resistance to fear, mastery of fear, not absence of fear.                                                | 4            | 2026-10-20 11:00:00+00:00 | 23.34   | 2016300    |
+| Mark Twain      | 8  | 2026-12-05 16:20:00+00:00   | If you tell the truth, you don't have to remember anything.                                                         | 5            | 2026-11-12 19:05:00+00:00 | 22.89   | 1977300    |
+| Maya Angelou    | 12 | 2026-10-08 13:45:00+00:00   | We delight in the beauty of the butterfly, but rarely admit the changes it has gone through to achieve that beauty. | 1            | NULL                      | NULL    | NULL       |
+| Maya Angelou    | 13 | 2026-11-18 09:30:00+00:00   | Try to be a rainbow in someone's cloud.                                                                             | 2            | 2026-10-08 13:45:00+00:00 | 40.82   | 3527100    |
+| Maya Angelou    | 15 | 2026-11-30 23:59:59+00:00   | Nothing will work unless you do.                                                                                    | 3            | 2026-11-18 09:30:00+00:00 | 12.6    | 1088999    |
+| Maya Angelou    | 14 | 2026-12-01 00:00:00+00:00   | You will face many defeats in life, but never let yourself be defeated.                                             | 4            | 2026-11-30 23:59:59+00:00 | 0       | 1          |
+| Oscar Wilde     | 22 | 2026-10-30 20:10:00+00:00   | Experience is the name everyone gives to their mistakes.                                                            | 1            | NULL                      | NULL    | NULL       |
+| Oscar Wilde     | 21 | 2026-11-25 12:00:00+00:00   | To love oneself is the beginning of a lifelong romance.                                                             | 2            | 2026-10-30 20:10:00+00:00 | 25.66   | 2217000    |
+(22 rows)
