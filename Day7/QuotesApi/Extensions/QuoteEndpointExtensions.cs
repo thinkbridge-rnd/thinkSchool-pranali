@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using QuotesApi.DTOs;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
+using QuotesApi.Services;
 
 namespace QuotesApi.Extensions;
 
@@ -41,6 +42,7 @@ public static class QuoteEndpointExtensions
             CreateQuoteRequest request,
             ClaimsPrincipal user,
             IQuoteRepository repository,
+            IClock clock,
             CancellationToken cancellationToken) =>
         {
             var errors = new Dictionary<string, string[]>();
@@ -71,7 +73,9 @@ public static class QuoteEndpointExtensions
             {
                 Author = request.Author.Trim(),
                 Text = request.Text.Trim(),
-                CreatedByUserId = userId
+                CreatedByUserId = userId,
+                // The creation time comes from the server clock (UTC), never from the request body.
+                CreatedAt = clock.UtcNow
             };
 
             var created = await repository.AddAsync(

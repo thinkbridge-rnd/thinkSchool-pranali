@@ -59,6 +59,9 @@ namespace QuotesApi.Migrations.SqlServer
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("CreatedByUserId")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");

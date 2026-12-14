@@ -50,6 +50,9 @@ namespace QuotesApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CreatedByUserId")
                         .HasMaxLength(128)
                         .HasColumnType("TEXT");
