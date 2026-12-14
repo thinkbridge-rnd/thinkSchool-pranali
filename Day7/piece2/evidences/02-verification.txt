@@ -1,0 +1,50 @@
+Piece 1 database: Day7/piece1/quotes-day7.db (12288 bytes), opened read-only (Mode=ReadOnly)
+SHA-256 before running running-count-gaps.sql and verify.sql: 70d2f92c5a3709e5115d084c6bd0c842273bc62e8606d1901e36f50a1add38d2
+
+SQLite 3.49.1 | database: quotes-day7.db (read-only)
+
+### verify.sql
+| ResultRows | DistinctIds | TableRows |
+|------------|-------------|-----------|
+| 31         | 31          | 31        |
+(1 rows)
+| RowsCompared | Mismatches |
+|--------------|------------|
+| 31           | 0          |
+(1 rows)
+| AuthorsChecked | OnlyInRunningCount | OnlyInTotals |
+|----------------|--------------------|--------------|
+| 12             | 0                  | 0            |
+(1 rows)
+| NullGaps | NullGapNotFirst | FirstQuoteWithGap |
+|----------|-----------------|-------------------|
+| 12       | 0               | 0                 |
+(1 rows)
+| RowsCompared | Mismatches |
+|--------------|------------|
+| 31           | 0          |
+(1 rows)
+| AuthorsChecked | OutsideTolerance | LargestDifference |
+|----------------|------------------|-------------------|
+| 12             | 0                | 0.0088            |
+(1 rows)
+| Author            | Id | CreatedAt           | PreviousCreatedAt   | RunningCount | GapDays |
+|-------------------|----|---------------------|---------------------|--------------|---------|
+| Albert Einstein   | 30 | 2026-11-10 10:00:00 | 2026-05-06 10:45:00 | 4            | 187.97  |
+| Albert Einstein   | 31 | 2026-11-10 10:00:00 | 2026-11-10 10:00:00 | 5            | 0       |
+| Benjamin Franklin | 18 | 2026-06-10 14:00:00 | NULL                | 1            | NULL    |
+| Lao Tzu           | 13 | 2026-04-03 08:15:00 | NULL                | 1            | NULL    |
+| Mark Twain        | 22 | 2026-07-16 09:05:00 | 2026-04-18 15:05:00 | 3            | 88.75   |
+| Mark Twain        | 23 | 2026-07-16 16:30:00 | 2026-07-16 09:05:00 | 4            | 0.31    |
+(6 rows)
+| Id | CreatedAt           | DefaultFrameCount | RunningCount |
+|----|---------------------|-------------------|--------------|
+| 1  | 2026-01-05 09:15:00 | 1                 | 1            |
+| 7  | 2026-02-03 10:20:00 | 2                 | 2            |
+| 15 | 2026-05-06 10:45:00 | 3                 | 3            |
+| 30 | 2026-11-10 10:00:00 | 5                 | 4            |
+| 31 | 2026-11-10 10:00:00 | 5                 | 5            |
+(5 rows)
+
+SHA-256 after running both scripts:                           70d2f92c5a3709e5115d084c6bd0c842273bc62e8606d1901e36f50a1add38d2
+Result: hashes identical - the Piece 1 database was not modified.
