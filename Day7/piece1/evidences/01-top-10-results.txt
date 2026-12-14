@@ -1,0 +1,18 @@
+SQLite 3.49.1 | database: quotes-day7.db
+
+### schema-and-seed.sql
+
+### top-authors.sql
+| Author          | QuoteCount | LatestQuoteId | LatestQuote                                                                                                         |
+|-----------------|------------|---------------|---------------------------------------------------------------------------------------------------------------------|
+| Albert Einstein | 5          | 31            | The important thing is not to stop questioning.                                                                     |
+| Mark Twain      | 4          | 30            | The man who does not read has no advantage over the man who cannot read.                                            |
+| Maya Angelou    | 4          | 28            | We delight in the beauty of the butterfly, but rarely admit the changes it has gone through to achieve that beauty. |
+| Confucius       | 3          | 26            | Our greatest glory is not in never falling, but in rising every time we fall.                                       |
+| Oscar Wilde     | 3          | 29            | To live is the rarest thing in the world. Most people exist, that is all.                                           |
+| Abraham Lincoln | 2          | 27            | I am a slow walker, but I never walk back.                                                                          |
+| Mahatma Gandhi  | 2          | 25            | The weak can never forgive. Forgiveness is the attribute of the strong.                                             |
+| Marie Curie     | 2          | 24            | Be less curious about people and more curious about ideas.                                                          |
+| Nelson Mandela  | 2          | 19            | Education is the most powerful weapon which you can use to change the world.                                        |
+| Steve Jobs      | 2          | 21            | Design is not just what it looks like and feels like. Design is how it works.                                       |
+(10 rows)

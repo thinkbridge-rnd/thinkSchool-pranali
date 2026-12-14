@@ -1,0 +1,26 @@
+SQLite 3.49.1 | database: quotes-day7.db
+
+### verify.sql
+| TotalQuotes | Authors |
+|-------------|---------|
+| 31          | 12      |
+(1 rows)
+| Author            | QuoteCount | MaxId | AllIds       |
+|-------------------|------------|-------|--------------|
+| Albert Einstein   | 5          | 31    | 1,7,15,23,31 |
+| Mark Twain        | 4          | 30    | 3,14,22,30   |
+| Maya Angelou      | 4          | 28    | 2,12,20,28   |
+| Confucius         | 3          | 26    | 5,16,26      |
+| Oscar Wilde       | 3          | 29    | 4,17,29      |
+| Abraham Lincoln   | 2          | 27    | 11,27        |
+| Mahatma Gandhi    | 2          | 25    | 10,25        |
+| Marie Curie       | 2          | 24    | 9,24         |
+| Nelson Mandela    | 2          | 19    | 6,19         |
+| Steve Jobs        | 2          | 21    | 8,21         |
+| Benjamin Franklin | 1          | 18    | 18           |
+| Lao Tzu           | 1          | 13    | 13           |
+(12 rows)
+| OnlyInCte | OnlyInAlt |
+|-----------|-----------|
+| 0         | 0         |
+(1 rows)
