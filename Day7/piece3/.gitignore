@@ -1,0 +1,2 @@
+# Generated from ../piece1/schema-and-seed.sql + tags-and-categories.sql; recreate it from the scripts.
+*.db
