@@ -1,0 +1,21 @@
+name: Day 3 piece 2 integration tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run integration tests (auth, policies, refresh tokens)
+        run: dotnet test Day3/piece2/QuotesApi.Tests/QuotesApi.Tests.csproj --logger "console;verbosity=normal"
