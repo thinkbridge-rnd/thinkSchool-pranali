@@ -1,0 +1,4 @@
+Changed database context to 'Day8IndexingDb'.
+TotalRows   Customers   FirstOrderDate   LastOrderDate   
+----------- ----------- ---------------- ----------------
+     100000        5000       2024-01-01       2025-12-30
