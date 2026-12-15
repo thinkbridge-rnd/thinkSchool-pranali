@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 env:
-  TEST_PROJECT: Day4/piece3/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
-  COVERAGE_SETTINGS: Day4/piece3/coverlet.runsettings
+  TEST_PROJECT: Day4/piece4/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+  COVERAGE_SETTINGS: Day4/piece4/coverlet.runsettings
   COVERAGE_MIN: 70
 
 jobs:
