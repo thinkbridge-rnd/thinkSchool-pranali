@@ -39,23 +39,24 @@ public class Quote
     // The creator's user ID taken from the token; null for quotes created before ownership was tracked.
     public string? CreatedByUserId { get; set; }
 
-    // Checks the raw input first (same order as before), then stores trimmed values.
+    // Trims author and text first, then checks the trimmed lengths, and stores only the trimmed values.
     public static QuoteCreateResult Create(string? author, string? text)
     {
         var errors = new List<DomainError>();
 
-        if (string.IsNullOrWhiteSpace(author) ||
-            author.Length < MinAuthorLength ||
-            author.Length > MaxAuthorLength)
+        var trimmedAuthor = (author ?? string.Empty).Trim();
+        var trimmedText = (text ?? string.Empty).Trim();
+
+        if (trimmedAuthor.Length < MinAuthorLength ||
+            trimmedAuthor.Length > MaxAuthorLength)
         {
             errors.Add(new DomainError(
                 "author",
                 $"Author must contain {MinAuthorLength}–{MaxAuthorLength} characters."));
         }
 
-        if (string.IsNullOrWhiteSpace(text) ||
-            text.Length < MinTextLength ||
-            text.Length > MaxTextLength)
+        if (trimmedText.Length < MinTextLength ||
+            trimmedText.Length > MaxTextLength)
         {
             errors.Add(new DomainError(
                 "text",
@@ -67,8 +68,8 @@ public class Quote
 
         return QuoteCreateResult.Success(new Quote
         {
-            Author = (author ?? string.Empty).Trim(),
-            Text = (text ?? string.Empty).Trim()
+            Author = trimmedAuthor,
+            Text = trimmedText
         });
     }
 }

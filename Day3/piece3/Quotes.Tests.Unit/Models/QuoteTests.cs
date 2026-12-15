@@ -127,6 +127,55 @@ public class QuoteTests
     }
 
     [Fact]
+    public void Create_AuthorTooShortAfterTrimming_ReturnsAuthorError()
+    {
+        // Arrange
+        var author = " a ";
+        var text = "Valid text";
+
+        // Act
+        var result = Quote.Create(author, text);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().ContainSingle()
+            .Which.Field.Should().Be("author");
+    }
+
+    [Fact]
+    public void Create_TextTooShortAfterTrimming_ReturnsTextError()
+    {
+        // Arrange
+        var author = "Valid Author";
+        var text = "  ab  ";
+
+        // Act
+        var result = Quote.Create(author, text);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().ContainSingle()
+            .Which.Field.Should().Be("text");
+    }
+
+    [Fact]
+    public void Create_AuthorAtMaxLengthWithSurroundingSpaces_ReturnsSuccessWithTrimmedAuthor()
+    {
+        // Arrange
+        var trimmedAuthor = new string('a', Quote.MaxAuthorLength);
+        var author = $"  {trimmedAuthor}  ";
+        var text = "Valid text";
+
+        // Act
+        var result = Quote.Create(author, text);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Errors.Should().BeEmpty();
+        result.Quote!.Author.Should().Be(trimmedAuthor);
+    }
+
+    [Fact]
     public void Create_AuthorAndTextInvalid_ReturnsBothErrors()
     {
         // Arrange
