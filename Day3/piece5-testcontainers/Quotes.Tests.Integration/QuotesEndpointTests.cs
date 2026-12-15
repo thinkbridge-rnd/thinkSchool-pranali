@@ -10,11 +10,11 @@ namespace Quotes.Tests.Integration;
 [Collection(SqlServerCollection.Name)]
 public class QuotesEndpointTests
 {
-    private static readonly object ValidQuote = new { author = "Bob", text = "Hello there" };
-
     private readonly SqlServerFixture _sql;
 
     public QuotesEndpointTests(SqlServerFixture sql) => _sql = sql;
+
+    private static readonly object ValidQuote = new { author = "Bob", text = "Hello there" };
 
     [Fact]
     public async Task GetQuotes_ValidPage_Returns200()
@@ -22,12 +22,24 @@ public class QuotesEndpointTests
         // Arrange
         await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
+        await ApiTestHelpers.CreateQuoteAsync(client, ownerId: "1", author: "Author 1");
+        await ApiTestHelpers.CreateQuoteAsync(client, ownerId: "1", author: "Author 2");
+        await ApiTestHelpers.CreateQuoteAsync(client, ownerId: "1", author: "Author 3");
 
         // Act
-        var response = await client.GetAsync("/api/quotes?page=1&size=10");
+        var firstPage = await client.GetAsync("/api/quotes?page=1&size=2");
+        var secondPage = await client.GetAsync("/api/quotes?page=2&size=2");
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        firstPage.StatusCode.Should().Be(HttpStatusCode.OK);
+        var firstAuthors = (await firstPage.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray().Select(quote => quote.GetProperty("author").GetString());
+        firstAuthors.Should().Equal("Author 1", "Author 2");
+
+        secondPage.StatusCode.Should().Be(HttpStatusCode.OK);
+        var secondAuthors = (await secondPage.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray().Select(quote => quote.GetProperty("author").GetString());
+        secondAuthors.Should().Equal("Author 3");
     }
 
     [Fact]
@@ -41,8 +53,27 @@ public class QuotesEndpointTests
         var response = await client.GetAsync("/api/quotes?page=0&size=10");
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        await response.ShouldBeValidationProblemForAsync("pagination");
+    }
+
+    [Fact]
+    public async Task GetQuoteById_ExistingQuote_Returns200WithQuote()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(_sql);
+        var client = factory.CreateClient();
+        var quoteId = await ApiTestHelpers.CreateQuoteAsync(
+            client, ownerId: "1", author: "Ada", text: "Hello from Ada");
+
+        // Act
+        var response = await client.GetAsync($"/api/quotes/{quoteId}");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("id").GetInt32().Should().Be(quoteId);
+        body.GetProperty("author").GetString().Should().Be("Ada");
+        body.GetProperty("text").GetString().Should().Be("Hello from Ada");
     }
 
     [Fact]
@@ -71,6 +102,26 @@ public class QuotesEndpointTests
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task PostQuote_ExpiredToken_Returns401InvalidToken()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(_sql);
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokens.CreateExpired("1", "quotes.write"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.Should().Contain(header =>
+            header.Scheme == "Bearer" &&
+            header.Parameter != null &&
+            header.Parameter.Contains("invalid_token"));
     }
 
     [Fact]
@@ -107,6 +158,25 @@ public class QuotesEndpointTests
         body.GetProperty("createdByUserId").GetString().Should().Be("1");
     }
 
+    // Microsoft Entra tokens grant write access with scp: access_as_user instead of scope: quotes.write.
+    [Fact]
+    public async Task PostQuote_EntraTokenWithAccessAsUser_Returns201()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(_sql);
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokens.CreateEntra("entra-user-1", "access_as_user"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("createdByUserId").GetString().Should().Be("entra-user-1");
+    }
+
     [Fact]
     public async Task PostQuote_AuthorTooShort_Returns400ProblemDetails()
     {
@@ -121,8 +191,23 @@ public class QuotesEndpointTests
         var response = await client.PostAsJsonAsync("/api/quotes", tooShort);
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        await response.ShouldBeValidationProblemForAsync("author");
+    }
+
+    [Fact]
+    public async Task DeleteQuote_NoToken_Returns401AndKeepsQuote()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(_sql);
+        var client = factory.CreateClient();
+        var quoteId = await ApiTestHelpers.CreateQuoteAsync(client, ownerId: "1");
+
+        // Act
+        var response = await client.DeleteAsync($"/api/quotes/{quoteId}");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync($"/api/quotes/{quoteId}")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -131,7 +216,7 @@ public class QuotesEndpointTests
         // Arrange
         await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
-        var quoteId = await CreateQuoteAsync(client, ownerId: "1");
+        var quoteId = await ApiTestHelpers.CreateQuoteAsync(client, ownerId: "1");
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", TestTokens.Create("2", "quotes.write"));
 
@@ -140,6 +225,8 @@ public class QuotesEndpointTests
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // The denied delete must not have removed the quote.
+        (await client.GetAsync($"/api/quotes/{quoteId}")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -148,7 +235,7 @@ public class QuotesEndpointTests
         // Arrange
         await using var factory = new QuotesApiFactory(_sql);
         var client = factory.CreateClient();
-        var quoteId = await CreateQuoteAsync(client, ownerId: "1");
+        var quoteId = await ApiTestHelpers.CreateQuoteAsync(client, ownerId: "1");
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", TestTokens.Create("1", "quotes.write"));
 
@@ -157,20 +244,7 @@ public class QuotesEndpointTests
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
-    }
-
-    // Creates a quote as the given user and returns its ID.
-    private static async Task<int> CreateQuoteAsync(HttpClient client, string ownerId)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/quotes")
-        {
-            Content = JsonContent.Create(ValidQuote),
-            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(ownerId, "quotes.write")) }
-        };
-
-        var response = await client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return body.GetProperty("id").GetInt32();
+        // The quote must really be gone.
+        (await client.GetAsync($"/api/quotes/{quoteId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }
