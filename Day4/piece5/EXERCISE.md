@@ -169,8 +169,9 @@ delete the resource group when finished.
 Regions used in this exercise: the resource group `rg-quotes` is in **West Europe**; the
 Log Analytics workspace and Application Insights are in **Central India**. A resource
 group's region is only where Azure keeps the group's own metadata; the resources inside it
-can be in other regions. Step 1 was carried out; steps 2–4 (Key Vault and App Service)
-were not, and remain instructions.
+can be in other regions. Step 1 was carried out. Steps 2–4 (Key Vault and App Service)
+were not deployed; the application code supports this configuration, but the Azure Key
+Vault and App Service managed-identity path was not configured or verified.
 
 ### 1. Application Insights
 
@@ -302,41 +303,56 @@ table once data arrives.
 
 ## Alert: average response time above 500 ms
 
-Two ways to alert on slow responses are described here. Option A, a log search alert, is
-the original instruction and was **not** created. Option B, an Azure Monitor metric alert,
-is the rule that was actually created and enabled.
+Two alert rules are enabled on `appi-quotes`:
 
-### Option A – log search alert on `POST /api/quotes` (original instructions, not created)
+- Option A is the endpoint-specific **custom log search alert** for `POST /api/quotes/`.
+- Option B is the broader **Azure Monitor metric alert** for all API requests.
 
-A log search alert on the query above, with an email action group:
+Both rules use a 500 ms average-response-time threshold. Their scopes and evaluation
+settings differ, as described below.
 
-1. In the Application Insights resource, open **Alerts → Create → Alert rule**.
-2. **Condition:** choose **Custom log search** and enter:
+### Option A – endpoint-specific log search alert (created)
 
-   ```kusto
-   requests
-   | where name in ("POST /api/quotes", "POST /api/quotes/")
-   | summarize avg_duration_ms = avg(duration) by bin(timestamp, 5m)
-   ```
+The custom log search alert `QuotesApi-POST-High-Response-Time` was created and enabled on
+`appi-quotes`. It filters the exact request name observed in Application Insights,
+`POST /api/quotes/`, and uses this query:
 
-3. **Measurement:** measure `avg_duration_ms`, aggregation type **Average**, aggregation
-   granularity **5 minutes**.
-4. **Alert logic:** operator **Greater than**, threshold **500**, frequency of evaluation
-   **5 minutes**.
-5. **Actions:** **Create action group** → notification type **Email/SMS message/Push/Voice**
-   → tick **Email** and enter the address that should be notified.
-6. **Details:** name it, for example, `POST /api/quotes avg response > 500 ms`, choose a
-   severity (for example 2 – Warning), then **Review + create**.
+```kusto
+requests
+| where timestamp > ago(5m)
+| where name == "POST /api/quotes/"
+| summarize avg_duration_ms = avg(duration)
+| where avg_duration_ms > 500
+```
 
-The rule then checks every 5 minutes and sends an email when the average duration of
-`POST /api/quotes` over the last 5-minute window is above 500 ms. Log alert rules have a
-small monthly cost per rule.
+| Setting | Value |
+|---|---|
+| Signal type | Log search – Custom log search |
+| Query type | Aggregated logs |
+| Measure | `avg_duration_ms` |
+| Aggregation | Average |
+| Aggregation granularity | 5 minutes |
+| Alert logic | Greater than 500 |
+| Frequency of evaluation | 5 minutes |
+| Evaluation period | 5 minutes (1 aggregated point) |
+| Number of violations | 1 |
+| Severity | 2 – Warning |
+| Status | Enabled |
+| Action group | `QuotesApi-Email-Alerts` (1 email notification) |
 
-### Option B – metric alert on server response time (created)
+The query returns a row only when the average duration for matching requests in the
+five-minute query window exceeds 500 ms. The alert is therefore endpoint-specific.
 
-An Azure Monitor **metric** alert rule, `QuotesApi-High-Response-Time`, was created on
-`appi-quotes` instead. It uses the Application Insights metric `requests/duration` (shown
-in the portal as server response time), not a KQL query:
+The email recipient in the action group is verified. The Azure portal's manual
+**Test action group** operation did not complete: the Activity Log recorded
+`CreateNotifications`, error code `Conflict`, message `Free subscription not supported`.
+No test email arrived. Email delivery from an actual fired alert has not been verified.
+
+### Option B – metric alert on server response time (also created)
+
+An Azure Monitor **metric** alert rule, `QuotesApi-High-Response-Time`, was also created on
+`appi-quotes`. It uses the Application Insights metric `requests/duration` (shown in the
+portal as server response time), not a KQL query:
 
 | Setting | Value |
 |---|---|
@@ -351,7 +367,7 @@ in the portal as server response time), not a KQL query:
 The differences from Option A:
 
 - **Scope:** the metric covers every request to the API; Option A only looks at
-  `POST /api/quotes`.
+  `POST /api/quotes/`.
 - **Speed:** the metric rule is evaluated every minute; Option A every 5 minutes.
 - **Cost:** Azure estimated $0.10 per month for this metric rule.
 
@@ -365,11 +381,14 @@ The differences from Option A:
 | Log Analytics workspace | `law-quotes` | Central India |
 | Application Insights | `appi-quotes` | Central India |
 | Metric alert rule | `QuotesApi-High-Response-Time` (on `appi-quotes`) | – |
+| Log search alert rule | `QuotesApi-POST-High-Response-Time` (on `appi-quotes`) | Central India |
+| Action group | `QuotesApi-Email-Alerts` (one verified email recipient) | Central India |
 
-Only these resources were created. Key Vault and App Service (steps 2–4 of
-[Azure setup](#azure-setup)) were not set up: the API ran locally, with
-the connection string in the `APPLICATIONINSIGHTS_CONNECTION_STRING` environment
-variable of the terminal that started it (Running locally, Option A).
+The resources above were created. Key Vault and App Service (steps 2–4 of
+[Azure setup](#azure-setup)) were not deployed: the API ran locally, with the connection
+string in the `APPLICATIONINSIGHTS_CONNECTION_STRING` environment variable of the terminal
+that started it (Running locally, Option A). The code path for Key Vault and managed
+identity is implemented but was not verified against deployed Azure resources.
 
 ### What was verified
 
@@ -383,27 +402,39 @@ variable of the terminal that started it (Running locally, Option A).
 | `dependencies` table | Contains SQLite database calls and the `auth.refresh_token` span. |
 | Application map | Shows the `QuotesApi` node and its SQLite database dependency, `Users \| main`. |
 
-### Alert rule
+### Alert rules and notification verification
+
+The two alert rules were visible in the Azure portal with status **Enabled**.
+
+**Metric alert – `QuotesApi-High-Response-Time`**
 
 | Setting | Value |
 |---|---|
-| Name | `QuotesApi-High-Response-Time` |
-| Type | Azure Monitor metric alert (signal type Metrics) |
-| Target | `appi-quotes` (Application Insights) |
-| Status | Enabled |
-| Condition | Average server response time (`requests/duration`) greater than 500 ms |
+| Type | Azure Monitor metric alert |
+| Target | `appi-quotes` |
+| Condition | Average `requests/duration` greater than 500 ms |
 | Evaluation frequency | 1 minute |
 | Lookback period | 5 minutes |
 | Severity | 2 – Warning |
-| Estimated cost (shown by Azure) | $0.10 per month |
+| Estimated cost shown by Azure | $0.10 per month |
 
-Only the creation of the rule and its enabled status were verified. Firing the alert
-and its notifications were **not** tested.
+**Log search alert – `QuotesApi-POST-High-Response-Time`**
 
-This is the metric alert from [Option B](#option-b--metric-alert-on-server-response-time-created).
-The log search alert on `POST /api/quotes` from
-[Option A](#option-a--log-search-alert-on-post-apiquotes-original-instructions-not-created)
-was not created.
+The endpoint-specific configuration is recorded in
+[Option A](#option-a--endpoint-specific-log-search-alert-created). Azure showed an
+estimated monthly cost of **$1.50** for this log search alert.
+
+**Email action group**
+
+`QuotesApi-Email-Alerts` is attached to the log search alert and contains one email
+notification. The recipient's email verification status is **Verified**. However, the
+manual action-group test did not send an email. The Activity Log showed operation
+`CreateNotifications`, error code `Conflict`, and message `Free subscription not supported`.
+Therefore, the action group configuration and recipient verification are confirmed, but
+actual email delivery (including delivery from a fired alert) remains unverified.
+
+The alert rules were created and enabled; neither alert was deliberately forced to fire
+during this exercise.
 
 ### Evidence
 
