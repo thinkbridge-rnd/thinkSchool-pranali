@@ -23,6 +23,8 @@ public class StartupTests
         var pending = await db.Database.GetPendingMigrationsAsync();
 
         // Assert
+        // The migrated database must be the test's in-memory one, not the app's default quotes.db file.
+        db.Database.GetConnectionString().Should().Contain("Mode=Memory");
         applied.Should().NotBeEmpty();
         pending.Should().BeEmpty();
     }
