@@ -9,9 +9,9 @@ the `APPLICATIONINSIGHTS_CONNECTION_STRING` setting, and is never stored in the 
 
 This piece is a copy of `Day4/piece4`. Pieces 1–4 and Day 3 are unchanged.
 
-No Azure resources were created and nothing was deployed for this piece. The Azure steps
-below are instructions; the code was verified with automated tests that use a fake,
-offline connection string.
+The code was first verified with automated tests that use a fake, offline connection
+string. It was then checked against a real Application Insights resource, with the API
+running locally (nothing was deployed). See [Live verification results](#live-verification-results).
 
 ## Packages
 
@@ -160,19 +160,27 @@ Full suite, one run with coverage (`Day4/piece5/coverlet.runsettings`, Migration
 The Key Vault line in `Program.cs` is not covered by tests on purpose: running it would
 need a real vault and Azure sign-in.
 
-## Azure setup (to be done by you)
+## Azure setup
 
 Example names are used below; Key Vault and App Service names must be globally unique.
 All commands use the Azure CLI (`az login` first). They create billable resources, so
 delete the resource group when finished.
 
+Regions used in this exercise: the resource group `rg-quotes` is in **West Europe**; the
+Log Analytics workspace and Application Insights are in **Central India**. A resource
+group's region is only where Azure keeps the group's own metadata; the resources inside it
+can be in other regions. Step 1 was carried out. Steps 2–4 (Key Vault and App Service)
+were not deployed; the application code supports this configuration, but the Azure Key
+Vault and App Service managed-identity path was not configured or verified.
+
 ### 1. Application Insights
 
 ```powershell
 az group create --name rg-quotes --location westeurope
-az monitor log-analytics workspace create --resource-group rg-quotes --workspace-name law-quotes
+az monitor log-analytics workspace create --resource-group rg-quotes --workspace-name law-quotes `
+  --location centralindia
 az monitor app-insights component create --app appi-quotes --resource-group rg-quotes `
-  --location westeurope --workspace law-quotes
+  --location centralindia --workspace law-quotes
 az monitor app-insights component show --app appi-quotes --resource-group rg-quotes `
   --query connectionString --output tsv
 ```
@@ -183,7 +191,7 @@ Application Insights resource's **Overview** page in the Azure portal.
 ### 2. Key Vault and the secret
 
 ```powershell
-az keyvault create --name kv-quotes-<unique> --resource-group rg-quotes --location westeurope `
+az keyvault create --name kv-quotes-<unique> --resource-group rg-quotes --location centralindia `
   --enable-rbac-authorization true
 ```
 
@@ -295,29 +303,167 @@ table once data arrives.
 
 ## Alert: average response time above 500 ms
 
-A log search alert on the query above, with an email action group:
+Two alert rules are enabled on `appi-quotes`:
 
-1. In the Application Insights resource, open **Alerts → Create → Alert rule**.
-2. **Condition:** choose **Custom log search** and enter:
+- Option A is the endpoint-specific **custom log search alert** for `POST /api/quotes/`.
+- Option B is the broader **Azure Monitor metric alert** for all API requests.
 
-   ```kusto
-   requests
-   | where name in ("POST /api/quotes", "POST /api/quotes/")
-   | summarize avg_duration_ms = avg(duration) by bin(timestamp, 5m)
-   ```
+Both rules use a 500 ms average-response-time threshold. Their scopes and evaluation
+settings differ, as described below.
 
-3. **Measurement:** measure `avg_duration_ms`, aggregation type **Average**, aggregation
-   granularity **5 minutes**.
-4. **Alert logic:** operator **Greater than**, threshold **500**, frequency of evaluation
-   **5 minutes**.
-5. **Actions:** **Create action group** → notification type **Email/SMS message/Push/Voice**
-   → tick **Email** and enter the address that should be notified.
-6. **Details:** name it, for example, `POST /api/quotes avg response > 500 ms`, choose a
-   severity (for example 2 – Warning), then **Review + create**.
+### Option A – endpoint-specific log search alert (created)
 
-The rule then checks every 5 minutes and sends an email when the average duration of
-`POST /api/quotes` over the last 5-minute window is above 500 ms. Log alert rules have a
-small monthly cost per rule.
+The custom log search alert `QuotesApi-POST-High-Response-Time` was created and enabled on
+`appi-quotes`. It filters the exact request name observed in Application Insights,
+`POST /api/quotes/`, and uses this query:
+
+```kusto
+requests
+| where timestamp > ago(5m)
+| where name == "POST /api/quotes/"
+| summarize avg_duration_ms = avg(duration)
+| where avg_duration_ms > 500
+```
+
+| Setting | Value |
+|---|---|
+| Signal type | Log search – Custom log search |
+| Query type | Aggregated logs |
+| Measure | `avg_duration_ms` |
+| Aggregation | Average |
+| Aggregation granularity | 5 minutes |
+| Alert logic | Greater than 500 |
+| Frequency of evaluation | 5 minutes |
+| Evaluation period | 5 minutes (1 aggregated point) |
+| Number of violations | 1 |
+| Severity | 2 – Warning |
+| Status | Enabled |
+| Action group | `QuotesApi-Email-Alerts` (1 email notification) |
+
+The query returns a row only when the average duration for matching requests in the
+five-minute query window exceeds 500 ms. The alert is therefore endpoint-specific.
+
+The email recipient in the action group is verified. The Azure portal's manual
+**Test action group** operation did not complete: the Activity Log recorded
+`CreateNotifications`, error code `Conflict`, message `Free subscription not supported`.
+No test email arrived. Email delivery from an actual fired alert has not been verified.
+
+### Option B – metric alert on server response time (also created)
+
+An Azure Monitor **metric** alert rule, `QuotesApi-High-Response-Time`, was also created on
+`appi-quotes`. It uses the Application Insights metric `requests/duration` (shown in the
+portal as server response time), not a KQL query:
+
+| Setting | Value |
+|---|---|
+| Signal type | Metrics |
+| Signal | `requests/duration` (server response time) |
+| Aggregation | Average |
+| Condition | Greater than 500 ms |
+| Evaluation frequency | 1 minute |
+| Lookback period | 5 minutes |
+| Severity | 2 – Warning |
+
+The differences from Option A:
+
+- **Scope:** the metric covers every request to the API; Option A only looks at
+  `POST /api/quotes/`.
+- **Speed:** the metric rule is evaluated every minute; Option A every 5 minutes.
+- **Cost:** Azure estimated $0.10 per month for this metric rule.
+
+## Live verification results
+
+### Azure resources created
+
+| Resource | Name | Region |
+|---|---|---|
+| Resource group | `rg-quotes` | West Europe |
+| Log Analytics workspace | `law-quotes` | Central India |
+| Application Insights | `appi-quotes` | Central India |
+| Metric alert rule | `QuotesApi-High-Response-Time` (on `appi-quotes`) | – |
+| Log search alert rule | `QuotesApi-POST-High-Response-Time` (on `appi-quotes`) | Central India |
+| Action group | `QuotesApi-Email-Alerts` (one verified email recipient) | Central India |
+
+The resources above were created. Key Vault and App Service (steps 2–4 of
+[Azure setup](#azure-setup)) were not deployed: the API ran locally, with the connection
+string in the `APPLICATIONINSIGHTS_CONNECTION_STRING` environment variable of the terminal
+that started it (Running locally, Option A). The code path for Key Vault and managed
+identity is implemented but was not verified against deployed Azure resources.
+
+### What was verified
+
+| Check | Result |
+|---|---|
+| Local run | The API starts locally on .NET 10 with a SQLite database. |
+| Live Metrics | Shows incoming requests and dependencies while the API runs. |
+| `requests` table | Contains both successful and failed API requests. |
+| `traces` table | Contains the application's log lines and EF Core database log lines. |
+| Security warning | The refresh-token reuse warning was found with a KQL query on `traces`, with `severityLevel` 2 (Warning). |
+| `dependencies` table | Contains SQLite database calls and the `auth.refresh_token` span. |
+| Application map | Shows the `QuotesApi` node and its SQLite database dependency, `Users \| main`. |
+
+### Alert rules and notification verification
+
+The two alert rules were visible in the Azure portal with status **Enabled**.
+
+**Metric alert – `QuotesApi-High-Response-Time`**
+
+| Setting | Value |
+|---|---|
+| Type | Azure Monitor metric alert |
+| Target | `appi-quotes` |
+| Condition | Average `requests/duration` greater than 500 ms |
+| Evaluation frequency | 1 minute |
+| Lookback period | 5 minutes |
+| Severity | 2 – Warning |
+| Estimated cost shown by Azure | $0.10 per month |
+
+**Log search alert – `QuotesApi-POST-High-Response-Time`**
+
+The endpoint-specific configuration is recorded in
+[Option A](#option-a--endpoint-specific-log-search-alert-created). Azure showed an
+estimated monthly cost of **$1.50** for this log search alert.
+
+**Email action group**
+
+`QuotesApi-Email-Alerts` is attached to the log search alert and contains one email
+notification. The recipient's email verification status is **Verified**. However, the
+manual action-group test did not send an email. The Activity Log showed operation
+`CreateNotifications`, error code `Conflict`, and message `Free subscription not supported`.
+Therefore, the action group configuration and recipient verification are confirmed, but
+actual email delivery (including delivery from a fired alert) remains unverified.
+
+The alert rules were created and enabled; neither alert was deliberately forced to fire
+during this exercise.
+
+### Evidence
+
+Screenshots from the Azure portal, stored in [`evidences/`](evidences/):
+
+**Live Metrics** – incoming requests, outgoing dependency calls and sample telemetry (log
+lines) while the API was running locally against the temporary SQLite database:
+
+![Live Metrics for appi-quotes](evidences/Live_matrics.png)
+
+**Dependencies** – KQL on the `dependencies` table: SQLite calls (`Users | main`) and the
+`auth.refresh_token` span (`InProc`), all successful:
+
+![Dependencies table query results](evidences/Dependancies%20are%20tracked.png)
+
+**Application map** – the `QuotesApi` node calling its SQLite database, `Users | main`:
+
+![Application map for appi-quotes](evidences/Application%20map.png)
+
+**Alert rule** – `QuotesApi-High-Response-Time`: condition `requests/duration > 500`,
+severity 2 – Warning, signal type Metrics, status Enabled:
+
+![Alert rules list showing QuotesApi-High-Response-Time](evidences/Action%20rule.png)
+
+The `requests` table, the `traces` table and the refresh-token reuse warning were checked
+in the portal as listed above, but have no screenshot here.
+
+No connection strings, instrumentation keys, passwords or tokens are recorded in this file
+or shown in these screenshots.
 
 ## Cleanup
 

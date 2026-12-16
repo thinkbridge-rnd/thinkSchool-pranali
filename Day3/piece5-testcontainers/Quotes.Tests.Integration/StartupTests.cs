@@ -20,6 +20,7 @@ public class StartupTests
         await using var factory = new QuotesApiFactory(_sql);
         // Creating a client starts the host, which runs the migrations.
         _ = factory.CreateClient();
+        // The app's own DbContext, from the app's own service container: what the endpoints use.
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
 
@@ -28,6 +29,13 @@ public class StartupTests
         var pending = await db.Database.GetPendingMigrationsAsync();
 
         // Assert
+        // Real SQL Server, not SQLite: the provider, the context type, and this test's own database.
+        db.Database.IsSqlServer().Should().BeTrue();
+        db.Should().BeOfType<SqlServerQuotesDbContext>();
+        db.Database.GetDbConnection().Database.Should().StartWith("quotes_");
+
+        // The SQL Server migration set was applied (the SQLite set cannot run on SQL Server).
+        applied.Should().Contain("20261210045116_InitialSqlServer");
         applied.Should().NotBeEmpty();
         pending.Should().BeEmpty();
     }
