@@ -31,11 +31,19 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     }
 
     // The fake clock the API uses for time. Tests move it forward or back.
-    public FakeClock Clock { get; } =
-        new(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero));
+    // It starts at the real current time on purpose. The app reads IClock when it issues tokens and
+    // when it checks refresh-token expiry, but the JWT bearer handler checks access-token expiry
+    // against the real system time. Starting both clocks at the same moment keeps access tokens
+    // issued by /api/auth/login valid for real requests. A fixed past date would make every
+    // login-issued access token already expired.
+    public FakeClock Clock { get; } = new(DateTimeOffset.UtcNow);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // "Testing", not the default "Development": Development also loads the developer's
+        // user-secrets, which would make the test configuration depend on the machine.
+        builder.UseEnvironment("Testing");
+
         builder.UseSetting("Database:Provider", "SqlServer");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
         builder.UseSetting("Jwt:Key", Key);
