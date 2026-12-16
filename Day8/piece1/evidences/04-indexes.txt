@@ -1,0 +1,8 @@
+Changed database context to 'Day8IndexingDb'.
+IndexName                                                                                                                        IndexType                                                   
+-------------------------------------------------------------------------------------------------------------------------------- ------------------------------------------------------------
+PK_SalesRecords                                                                                                                  CLUSTERED                                                   
+IX_SalesRecords_CustomerId                                                                                                       NONCLUSTERED                                                
+IX_SalesRecords_OrderDate                                                                                                        NONCLUSTERED                                                
+
+(3 rows affected)

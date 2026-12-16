@@ -1,0 +1,172 @@
+Changed database context to 'Day8IndexingDb'.
+50000 1 2024-12-26 10.00
+Table 'SalesRecords'. Scan count 0, logical reads 3, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+[actual execution plan saved as plans/after-1-RecordId.sqlplan]
+1233 1234 2025-05-18 972.00
+6233 1234 2025-01-28 972.00
+11233 1234 2024-10-10 972.00
+16233 1234 2024-06-22 972.00
+21233 1234 2024-03-04 972.00
+26233 1234 2025-11-14 972.00
+31233 1234 2025-07-27 972.00
+36233 1234 2025-04-08 972.00
+41233 1234 2024-12-19 972.00
+46233 1234 2024-08-31 972.00
+51233 1234 2024-05-13 972.00
+56233 1234 2024-01-24 972.00
+61233 1234 2025-10-05 972.00
+66233 1234 2025-06-17 972.00
+71233 1234 2025-02-27 972.00
+76233 1234 2024-11-09 972.00
+81233 1234 2024-07-22 972.00
+86233 1234 2024-04-03 972.00
+91233 1234 2025-12-14 972.00
+96233 1234 2025-08-26 972.00
+Table 'SalesRecords'. Scan count 1, logical reads 62, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+[actual execution plan saved as plans/after-2-CustomerId.sqlplan]
+2024-06-01 486.00
+2024-06-01 1176.00
+2024-06-01 366.00
+2024-06-01 1056.00
+2024-06-01 246.00
+2024-06-01 936.00
+2024-06-01 126.00
+2024-06-01 816.00
+2024-06-01 1506.00
+2024-06-01 696.00
+2024-06-01 1386.00
+2024-06-01 576.00
+2024-06-01 1266.00
+2024-06-01 456.00
+2024-06-01 1146.00
+2024-06-01 336.00
+2024-06-01 1026.00
+2024-06-01 216.00
+2024-06-01 906.00
+2024-06-01 96.00
+2024-06-01 786.00
+2024-06-01 1476.00
+2024-06-01 666.00
+2024-06-01 1356.00
+2024-06-01 546.00
+2024-06-01 1236.00
+2024-06-01 426.00
+2024-06-01 1116.00
+2024-06-01 306.00
+2024-06-01 996.00
+2024-06-01 186.00
+2024-06-01 876.00
+2024-06-01 66.00
+2024-06-01 756.00
+2024-06-01 1446.00
+2024-06-01 636.00
+2024-06-01 1326.00
+2024-06-01 516.00
+2024-06-01 1206.00
+2024-06-01 396.00
+2024-06-01 1086.00
+2024-06-01 276.00
+2024-06-01 966.00
+2024-06-01 156.00
+2024-06-01 846.00
+2024-06-01 36.00
+2024-06-01 726.00
+2024-06-01 1416.00
+2024-06-01 606.00
+2024-06-01 1296.00
+2024-06-01 486.00
+2024-06-01 1176.00
+2024-06-01 366.00
+2024-06-01 1056.00
+2024-06-01 246.00
+2024-06-01 936.00
+2024-06-01 126.00
+2024-06-01 816.00
+2024-06-01 1506.00
+2024-06-01 696.00
+2024-06-01 1386.00
+2024-06-01 576.00
+2024-06-01 1266.00
+2024-06-01 456.00
+2024-06-01 1146.00
+2024-06-01 336.00
+2024-06-01 1026.00
+2024-06-01 216.00
+2024-06-01 906.00
+2024-06-01 96.00
+2024-06-01 786.00
+2024-06-01 1476.00
+2024-06-01 666.00
+2024-06-01 1356.00
+2024-06-01 546.00
+2024-06-01 1236.00
+2024-06-01 426.00
+2024-06-01 1116.00
+2024-06-01 306.00
+2024-06-01 996.00
+2024-06-01 186.00
+2024-06-01 876.00
+2024-06-01 66.00
+2024-06-01 756.00
+2024-06-01 1446.00
+2024-06-01 636.00
+2024-06-01 1326.00
+2024-06-01 516.00
+2024-06-01 1206.00
+2024-06-01 396.00
+2024-06-01 1086.00
+2024-06-01 276.00
+2024-06-01 966.00
+2024-06-01 156.00
+2024-06-01 846.00
+2024-06-01 36.00
+2024-06-01 726.00
+2024-06-01 1416.00
+2024-06-01 606.00
+2024-06-01 1296.00
+2024-06-01 486.00
+2024-06-01 1176.00
+2024-06-01 366.00
+2024-06-01 1056.00
+2024-06-01 246.00
+2024-06-01 936.00
+2024-06-01 126.00
+2024-06-01 816.00
+2024-06-01 1506.00
+2024-06-01 696.00
+2024-06-01 1386.00
+2024-06-01 576.00
+2024-06-01 1266.00
+2024-06-01 456.00
+2024-06-01 1146.00
+2024-06-01 336.00
+2024-06-01 1026.00
+2024-06-01 216.00
+2024-06-01 906.00
+2024-06-01 96.00
+2024-06-01 786.00
+2024-06-01 1476.00
+2024-06-01 666.00
+2024-06-01 1356.00
+2024-06-01 546.00
+2024-06-01 1236.00
+2024-06-01 426.00
+2024-06-01 1116.00
+2024-06-01 306.00
+2024-06-01 996.00
+2024-06-01 186.00
+2024-06-01 876.00
+2024-06-01 66.00
+2024-06-01 756.00
+2024-06-01 1446.00
+2024-06-01 636.00
+2024-06-01 1326.00
+Table 'SalesRecords'. Scan count 1, logical reads 3, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+[actual execution plan saved as plans/after-3-OrderDate.sqlplan]
+Table 'SalesRecords'. Scan count 1, logical reads 72, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+Table 'SalesRecords'. Scan count 0, logical reads 57639, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+Table 'Worktable'. Scan count 2, logical reads 20319, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+Table '#NewRows____________________________________________________________________________________________________________00000000001A'. Scan count 1, logical reads 68, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+[actual execution plan saved as plans/after-4-Insert.sqlplan]
+5993828
+100000
