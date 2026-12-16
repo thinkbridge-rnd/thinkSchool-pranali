@@ -1,0 +1,12 @@
+﻿Retry and circuit-breaker log lines (category QuotesApi.Resilience) from the ResilienceTests run
+
+18:19:12 WRN  QuotesApi.Resilience: Retry 1 of 3 for entra-id in 10 ms after HTTP 503
+18:19:12 WRN  QuotesApi.Resilience: Retry 2 of 3 for entra-id in 8 ms after HTTP 503
+18:19:12 WRN  QuotesApi.Resilience: Retry 3 of 3 for entra-id in 12 ms after HTTP 503
+18:19:12 ERR  QuotesApi.Resilience: Circuit for entra-id opened for 5 s
+Passed Quotes.Tests.Integration.ResilienceTests.EntraClient_PersistentFailure_StopsAfterThreeRetries_OpensCircuit_AndDoesNotHideTheFailure [1 s]
+18:19:13 WRN  QuotesApi.Resilience: Retry 1 of 3 for entra-id in 7 ms after HTTP 503
+18:19:13 WRN  QuotesApi.Resilience: Retry 2 of 3 for entra-id in 19 ms after HTTP 503
+18:19:14 WRN QuotesApi.Resilience: Retry 1 of 3 for entra-id in 12 ms after HTTP 503
+Passed Quotes.Tests.Integration.ResilienceTests.EntraClient_TwoTransientFailures_RetriesThenSucceeds_AndLogsEachRetry [949 ms]
+Passed Quotes.Tests.Integration.ResilienceTests.EntraToken_MetadataDownloadFailsOnce_JwtHandlerRetriesThroughThePipeline_AndAcceptsToken [982 ms]
