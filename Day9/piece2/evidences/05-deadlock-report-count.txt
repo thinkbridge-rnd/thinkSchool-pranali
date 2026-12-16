@@ -1,0 +1,4 @@
+Deadlock reports in system_health after the fixed run (expected: still 1, the one from the original run)
+deadlock_reports latest_report_utc
+---------------- -----------------
+1 2026-12-16 06:39:47.2880000
