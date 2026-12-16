@@ -1,0 +1,3 @@
+Check that READ_COMMITTED_SNAPSHOT is OFF (needed for lock-based READ COMMITTED).
+name is_read_committed_snapshot_on snapshot_isolation_state_desc
+Day9ConcurrencyDb 0 OFF

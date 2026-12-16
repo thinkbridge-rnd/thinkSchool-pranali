@@ -1,0 +1,20 @@
+### Session B (NonRepeatableRead-SessionB-ReadUncommitted.sql) started 11:48:41
+### Session A (NonRepeatableRead-SessionA.sql) started 11:48:46
+Changed database context to 'Day9ConcurrencyDb'.
+
+(1 rows affected)
+Session A: Updated balance to 500 and committed.
+### Session A finished 11:48:46
+### Session B finished 11:49:16
+### Session B output:
+Changed database context to 'Day9ConcurrencyDb'.
+FirstRead
+---------
+1000.00
+
+(1 rows affected)
+SecondRead
+----------
+500.00
+
+(1 rows affected)
