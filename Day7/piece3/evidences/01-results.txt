@@ -1,0 +1,40 @@
+Day 7 Piece 3 - actual output of set-operations.sql
+
+Database : a byte-identical COPY of Day7/QuotesApi/quotes.db
+           (SHA-256 9C8FD9D0E696D780E117B0CDE79DB273C0E8F2CC4BA933DB9E29D299F2F87267, 22 quotes),
+           after tags-and-categories.sql was run ON THE COPY.
+           The live Day7/QuotesApi/quotes.db was not changed (same SHA-256 before and after)
+           and does NOT contain the Piece 3 tables.
+Run on   : 2026-12-14; set-operations.sql opened the copy read-only
+Engine   : SQLite 3.49.1 (Microsoft.Data.Sqlite)
+
+Result sets, in order:
+  Q1 EXCEPT    authors with quotes but no tags     -> Marcus Aurelius, Oscar Wilde
+  Q2 INTERSECT authors in both classic and modern  -> Albert Einstein, Mark Twain
+  Q3 UNION     distinct tags of classic and modern -> courage, kindness, learning,
+                                                      persistence, success, wisdom (6)
+All three match the expected answers written in tags-and-categories.sql before it was run.
+
+---- output (unedited) ----
+SQLite 3.49.1 | database: quotes.db (read-only)
+
+### set-operations.sql
+| Author          |
+|-----------------|
+| Marcus Aurelius |
+| Oscar Wilde     |
+(2 rows)
+| Author          |
+|-----------------|
+| Albert Einstein |
+| Mark Twain      |
+(2 rows)
+| Tag         |
+|-------------|
+| courage     |
+| kindness    |
+| learning    |
+| persistence |
+| success     |
+| wisdom      |
+(6 rows)

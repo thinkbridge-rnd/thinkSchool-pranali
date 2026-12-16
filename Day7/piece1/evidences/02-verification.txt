@@ -1,0 +1,97 @@
+Day 7 Piece 1 - actual output of verify.sql
+
+Database : Day7/QuotesApi/quotes.db - the real Quotes API database (22 quotes, 6 authors)
+Run on   : 2026-12-14, read-only, against a byte-identical copy of the database
+           (SHA-256 9C8FD9D0E696D780E117B0CDE79DB273C0E8F2CC4BA933DB9E29D299F2F87267)
+Engine   : SQLite 3.49.1 (Microsoft.Data.Sqlite)
+
+The output below has 12 result sets, in this order (expected values from seed.sql):
+  1   Migrations ............ 7, latest 20261214103016_AddQuoteCreatedAt
+  1   CreatedAt column ...... TEXT, notnull 1, default '2026-12-14 00:00:00+00:00'
+  2   Data quality .......... 22 quotes, 6 authors, 22 NULL owners, 0 unparseable, 0 non-UTC
+  2   Order inversions ...... 0 (text order = time order, so ORDER BY "CreatedAt" is safe)
+  3   Counts per author ..... Match = 1 on all 6 rows
+  4   Latest per author ..... Match = 1 on all 6 rows, without a window function
+  5a  Same-author ties ...... one: Albert Einstein, Ids 5,6
+  5b  Einstein ranking ...... Id 6 rank 1, Id 5 rank 2, Id 4 rank 3
+  5c  Latest vs highest Id .. differ for Confucius, Mark Twain, Maya Angelou, Oscar Wilde
+  5d  Confucius 17 vs 18 .... TextLater 1, TimeLater 1, DiffSeconds 0.5
+  6a  Final output .......... Match = 1 on all 6 positions
+  6b  Final output .......... 6 rows, 6 distinct authors, 0 text mismatches
+
+Result   : every check matches.
+
+---- output (unedited) ----
+SQLite 3.49.1 | database: quotes.db (read-only)
+
+### verify.sql
+| Migrations | LatestMigration                  |
+|------------|----------------------------------|
+| 7          | 20261214103016_AddQuoteCreatedAt |
+(1 rows)
+| name      | type | notnull | dflt_value                  |
+|-----------|------|---------|-----------------------------|
+| CreatedAt | TEXT | 1       | '2026-12-14 00:00:00+00:00' |
+(1 rows)
+| TotalQuotes | Authors | NullOwners | Unparseable | NonUtc |
+|-------------|---------|------------|-------------|--------|
+| 22          | 6       | 22         | 0           | 0      |
+(1 rows)
+| OrderInversions |
+|-----------------|
+| 0               |
+(1 rows)
+| Author          | ExpectedCount | ActualCount | Ids         | Match |
+|-----------------|---------------|-------------|-------------|-------|
+| Albert Einstein | 6             | 6           | 1,2,3,4,5,6 | 1     |
+| Mark Twain      | 5             | 5           | 7,8,9,10,11 | 1     |
+| Maya Angelou    | 4             | 4           | 12,13,14,15 | 1     |
+| Confucius       | 3             | 3           | 16,17,18    | 1     |
+| Marcus Aurelius | 2             | 2           | 19,20       | 1     |
+| Oscar Wilde     | 2             | 2           | 21,22       | 1     |
+(6 rows)
+| Author          | ExpectedId | ActualId | MaxCreatedAt                | Match |
+|-----------------|------------|----------|-----------------------------|-------|
+| Albert Einstein | 6          | 6        | 2026-11-28 18:45:00+00:00   | 1     |
+| Confucius       | 17         | 17       | 2026-11-20 08:30:00.5+00:00 | 1     |
+| Marcus Aurelius | 20         | 20       | 2026-11-25 12:00:00+00:00   | 1     |
+| Mark Twain      | 8          | 8        | 2026-12-05 16:20:00+00:00   | 1     |
+| Maya Angelou    | 14         | 14       | 2026-12-01 00:00:00+00:00   | 1     |
+| Oscar Wilde     | 21         | 21       | 2026-11-25 12:00:00+00:00   | 1     |
+(6 rows)
+| Author          | CreatedAt                 | RowsWithSameTime | Ids |
+|-----------------|---------------------------|------------------|-----|
+| Albert Einstein | 2026-11-28 18:45:00+00:00 | 2                | 5,6 |
+(1 rows)
+| Id | CreatedAt                 | Text                                                              | Rank |
+|----|---------------------------|-------------------------------------------------------------------|------|
+| 6  | 2026-11-28 18:45:00+00:00 | Weakness of attitude becomes weakness of character.               | 1    |
+| 5  | 2026-11-28 18:45:00+00:00 | The important thing is not to stop questioning.                   | 2    |
+| 4  | 2026-11-10 10:00:00+00:00 | Anyone who has never made a mistake has never tried anything new. | 3    |
+(3 rows)
+| Author          | LatestByTime | HighestId | SameRow |
+|-----------------|--------------|-----------|---------|
+| Albert Einstein | 6            | 6         | 1       |
+| Confucius       | 17           | 18        | 0       |
+| Marcus Aurelius | 20           | 20        | 1       |
+| Mark Twain      | 8            | 11        | 0       |
+| Maya Angelou    | 14           | 15        | 0       |
+| Oscar Wilde     | 21           | 22        | 0       |
+(6 rows)
+| Id17                        | Id18                      | TextLater | TimeLater | DiffSeconds |
+|-----------------------------|---------------------------|-----------|-----------|-------------|
+| 2026-11-20 08:30:00.5+00:00 | 2026-11-20 08:30:00+00:00 | 1         | 1         | 0.5         |
+(1 rows)
+| Position | Author          | ActualAuthor    | QuoteCount | LatestQuoteId | LatestCreatedAt             | Match |
+|----------|-----------------|-----------------|------------|---------------|-----------------------------|-------|
+| 1        | Albert Einstein | Albert Einstein | 6          | 6             | 2026-11-28 18:45:00+00:00   | 1     |
+| 2        | Mark Twain      | Mark Twain      | 5          | 8             | 2026-12-05 16:20:00+00:00   | 1     |
+| 3        | Maya Angelou    | Maya Angelou    | 4          | 14            | 2026-12-01 00:00:00+00:00   | 1     |
+| 4        | Confucius       | Confucius       | 3          | 17            | 2026-11-20 08:30:00.5+00:00 | 1     |
+| 5        | Marcus Aurelius | Marcus Aurelius | 2          | 20            | 2026-11-25 12:00:00+00:00   | 1     |
+| 6        | Oscar Wilde     | Oscar Wilde     | 2          | 21            | 2026-11-25 12:00:00+00:00   | 1     |
+(6 rows)
+| FinalRows | DistinctAuthors | TextMismatches |
+|-----------|-----------------|----------------|
+| 6         | 6               | 0              |
+(1 rows)

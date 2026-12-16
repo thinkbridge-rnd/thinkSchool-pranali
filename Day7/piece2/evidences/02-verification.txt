@@ -1,0 +1,99 @@
+Day 7 Piece 2 - actual output of verify.sql
+
+Database : Day7/QuotesApi/quotes.db - the real Quotes API database (22 quotes, 6 authors)
+Run on   : 2026-12-14, read-only, against a byte-identical copy of the database
+           (SHA-256 9C8FD9D0E696D780E117B0CDE79DB273C0E8F2CC4BA933DB9E29D299F2F87267)
+Engine   : SQLite 3.49.1 (Microsoft.Data.Sqlite)
+
+The output below has 10 result sets, one per check, in this order:
+  1   Every quote once ............ 22, 22, 22
+  2   Every row vs expected ....... Match = 1 on all 22 rows (expected values worked out by hand
+                                    from the seed.sql timestamps)
+  3   Running count = ROW_NUMBER .. 22 compared, 0 mismatches
+  4   Final count = GROUP BY ...... 6 authors, 0 mismatches
+  5   NULL gaps ................... 6 NULL gaps, 0 on later quotes, 0 first quotes with a gap
+  6   Gaps without LAG() .......... 22 compared, 0 and 0 mismatches
+  7   Sum of gaps = time span ..... 6 authors, 0 outside tolerance
+  8   Gaps that round to 0 days ... GapSeconds 0 (Einstein 5 -> 6), 0.5 (Confucius 18 -> 17),
+                                    1 (Angelou 15 -> 14); GapDays 0 on all three
+  9   Twain, time vs Id order ..... PrevIdByTime NULL, 11, 7, 9, 10 for Ids 11, 7, 9, 10, 8
+  10  ROWS vs RANGE (Einstein) .... Ids 5 and 6: ROWS 5, 6; default frame 6, 6; RANGE with Id 5, 6
+
+Result   : every check matches.
+
+---- output (unedited) ----
+SQLite 3.49.1 | database: quotes.db (read-only)
+
+### verify.sql
+| ResultRows | DistinctIds | TableRows |
+|------------|-------------|-----------|
+| 22         | 22          | 22        |
+(1 rows)
+| Author          | Id | RunningCount | ExpectedPrevId | PreviousCreatedAt         | GapSeconds | GapDays | Match |
+|-----------------|----|--------------|----------------|---------------------------|------------|---------|-------|
+| Albert Einstein | 1  | 1            | NULL           | NULL                      | NULL       | NULL    | 1     |
+| Albert Einstein | 2  | 2            | 1              | 2026-10-02 09:00:00+00:00 | 1143000    | 13.23   | 1     |
+| Albert Einstein | 3  | 3            | 2              | 2026-10-15 14:30:00+00:00 | 1619100    | 18.74   | 1     |
+| Albert Einstein | 4  | 4            | 3              | 2026-11-03 08:15:00+00:00 | 611100     | 7.07    | 1     |
+| Albert Einstein | 5  | 5            | 4              | 2026-11-10 10:00:00+00:00 | 1586700    | 18.36   | 1     |
+| Albert Einstein | 6  | 6            | 5              | 2026-11-28 18:45:00+00:00 | 0          | 0       | 1     |
+| Confucius       | 16 | 1            | NULL           | NULL                      | NULL       | NULL    | 1     |
+| Confucius       | 18 | 2            | 16             | 2026-10-12 06:45:00+00:00 | 3375900    | 39.07   | 1     |
+| Confucius       | 17 | 3            | 18             | 2026-11-20 08:30:00+00:00 | 0.5        | 0       | 1     |
+| Marcus Aurelius | 19 | 1            | NULL           | NULL                      | NULL       | NULL    | 1     |
+| Marcus Aurelius | 20 | 2            | 19             | 2026-10-25 17:00:00+00:00 | 2660400    | 30.79   | 1     |
+| Mark Twain      | 11 | 1            | NULL           | NULL                      | NULL       | NULL    | 1     |
+| Mark Twain      | 7  | 2            | 11             | 2026-10-01 06:00:00+00:00 | 351000     | 4.06    | 1     |
+| Mark Twain      | 9  | 3            | 7              | 2026-10-05 07:30:00+00:00 | 1308600    | 15.15   | 1     |
+| Mark Twain      | 10 | 4            | 9              | 2026-10-20 11:00:00+00:00 | 2016300    | 23.34   | 1     |
+| Mark Twain      | 8  | 5            | 10             | 2026-11-12 19:05:00+00:00 | 1977300    | 22.89   | 1     |
+| Maya Angelou    | 12 | 1            | NULL           | NULL                      | NULL       | NULL    | 1     |
+| Maya Angelou    | 13 | 2            | 12             | 2026-10-08 13:45:00+00:00 | 3527100    | 40.82   | 1     |
+| Maya Angelou    | 15 | 3            | 13             | 2026-11-18 09:30:00+00:00 | 1088999    | 12.6    | 1     |
+| Maya Angelou    | 14 | 4            | 15             | 2026-11-30 23:59:59+00:00 | 1          | 0       | 1     |
+| Oscar Wilde     | 22 | 1            | NULL           | NULL                      | NULL       | NULL    | 1     |
+| Oscar Wilde     | 21 | 2            | 22             | 2026-10-30 20:10:00+00:00 | 2217000    | 25.66   | 1     |
+(22 rows)
+| RowsCompared | Mismatches |
+|--------------|------------|
+| 22           | 0          |
+(1 rows)
+| AuthorsChecked | Mismatches | FinalCounts                                                                                    |
+|----------------|------------|------------------------------------------------------------------------------------------------|
+| 6              | 0          | Albert Einstein=6, Confucius=3, Marcus Aurelius=2, Mark Twain=5, Maya Angelou=4, Oscar Wilde=2 |
+(1 rows)
+| NullGaps | NullGapNotFirst | FirstQuoteWithGap |
+|----------|-----------------|-------------------|
+| 6        | 0               | 0                 |
+(1 rows)
+| RowsCompared | GapDaysMismatches | GapSecondsMismatches |
+|--------------|-------------------|----------------------|
+| 22           | 0                 | 0                    |
+(1 rows)
+| AuthorsChecked | OutsideTolerance | LargestDifferenceSeconds |
+|----------------|------------------|--------------------------|
+| 6              | 0                | 0                        |
+(1 rows)
+| Author          | PreviousId | Id | PreviousCreatedAt         | CreatedAt                   | GapDays | GapSeconds |
+|-----------------|------------|----|---------------------------|-----------------------------|---------|------------|
+| Albert Einstein | 5          | 6  | 2026-11-28 18:45:00+00:00 | 2026-11-28 18:45:00+00:00   | 0       | 0          |
+| Confucius       | 18         | 17 | 2026-11-20 08:30:00+00:00 | 2026-11-20 08:30:00.5+00:00 | 0       | 0.5        |
+| Maya Angelou    | 15         | 14 | 2026-11-30 23:59:59+00:00 | 2026-12-01 00:00:00+00:00   | 0       | 1          |
+(3 rows)
+| Id | CreatedAt                 | RunningCount | PrevIdByTime | PrevIdById |
+|----|---------------------------|--------------|--------------|------------|
+| 11 | 2026-10-01 06:00:00+00:00 | 1            | NULL         | 10         |
+| 7  | 2026-10-05 07:30:00+00:00 | 2            | 11           | NULL       |
+| 9  | 2026-10-20 11:00:00+00:00 | 3            | 7            | 8          |
+| 10 | 2026-11-12 19:05:00+00:00 | 4            | 9            | 9          |
+| 8  | 2026-12-05 16:20:00+00:00 | 5            | 10           | 7          |
+(5 rows)
+| Id | CreatedAt                 | RowsSolution | DefaultFrame | RangeWithIdInOrder |
+|----|---------------------------|--------------|--------------|--------------------|
+| 1  | 2026-10-02 09:00:00+00:00 | 1            | 1            | 1                  |
+| 2  | 2026-10-15 14:30:00+00:00 | 2            | 2            | 2                  |
+| 3  | 2026-11-03 08:15:00+00:00 | 3            | 3            | 3                  |
+| 4  | 2026-11-10 10:00:00+00:00 | 4            | 4            | 4                  |
+| 5  | 2026-11-28 18:45:00+00:00 | 5            | 6            | 5                  |
+| 6  | 2026-11-28 18:45:00+00:00 | 6            | 6            | 6                  |
+(6 rows)
