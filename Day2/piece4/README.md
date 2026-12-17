@@ -21,7 +21,8 @@ This piece starts from the Piece 3 API. Only the quote code changes.
 | [Models/Quote.cs](QuotesApi/Models/Quote.cs) | Private constructor and setters, `Quote.Create`, `DomainError`, `QuoteCreateResult`, `IsDeleted` and `SoftDelete()` |
 | [Extensions/QuoteEndpointExtensions.cs](QuotesApi/Extensions/QuoteEndpointExtensions.cs) | POST calls `Quote.Create` and returns `400` with the domain errors |
 | [DTOs/CreateQuoteRequest.cs](QuotesApi/DTOs/CreateQuoteRequest.cs) | Validation attributes removed; the rules live in `Quote.Create` |
-| [Repositories/QuoteRepository.cs](QuotesApi/Repositories/QuoteRepository.cs) | Delete calls `SoftDelete()`; list and get-by-ID skip deleted quotes |
+| [Data/QuotesDbContext.cs](QuotesApi/Data/QuotesDbContext.cs) | Global query filter `HasQueryFilter(q => !q.IsDeleted)` hides deleted quotes from every query |
+| [Repositories/QuoteRepository.cs](QuotesApi/Repositories/QuoteRepository.cs) | Delete calls `SoftDelete()`; reads rely on the global query filter |
 | `Migrations/20261208123803_AddQuoteIsDeleted*.cs` and the model snapshot | Add the `IsDeleted` column, default `false` |
 | [WHY.md](WHY.md) | Rich versus anemic model, with a bug scenario |
 

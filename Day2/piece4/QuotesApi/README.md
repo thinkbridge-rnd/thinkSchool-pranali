@@ -38,11 +38,16 @@ place.
 ## Soft delete
 
 `DELETE /api/quotes/{id}` calls `quote.SoftDelete()`, which sets `IsDeleted` to
-`true`. The row stays in the database. The repository skips deleted quotes when
-listing and when getting a quote by ID, so a deleted quote returns `404`.
-Deleting it again also returns `404`. A deleted quote cannot be added to a
-collection, because the collection service looks quotes up through the same
-filtered repository method.
+`true`. The row stays in the database.
+
+`QuotesDbContext` registers a global query filter,
+`HasQueryFilter(q => !q.IsDeleted)`, so EF Core adds the check to every query on
+`Quotes`. The repository does not repeat it. Listing skips deleted quotes, and
+getting a deleted quote by ID returns `404`. Deleting it again also returns
+`404`. A deleted quote cannot be added to a collection, because the collection
+service looks quotes up through the same repository method.
+
+The filter changes queries, not the database schema, so it needs no migration.
 
 The `AddQuoteIsDeleted` migration adds the `IsDeleted` column with a default of
 `false`, so existing quotes stay visible.
@@ -78,15 +83,15 @@ application shutdown token.
 
 ## Endpoints
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/quotes?page=1&size=10` | List quotes |
-| GET | `/api/quotes/{id}` | Get a quote |
-| POST | `/api/quotes` | Create a quote through `Quote.Create`: `{"author":"Test Author","text":"A test quote"}` |
-| DELETE | `/api/quotes/{id}` | Soft-delete a quote (sets `IsDeleted`; the row is kept) |
-| POST | `/api/collections` | Create a collection: `{"name":"My Favorites","ownerId":1}` |
-| POST | `/api/collections/{id}/items` | Add an existing quote: `{"quoteId":1}` |
-| DELETE | `/api/collections/{id}/items/{quoteId}` | Remove a quote from a collection without deleting the quote |
+| Method | Path                                    | Purpose                                                                                 |
+| ------ | --------------------------------------- | --------------------------------------------------------------------------------------- |
+| GET    | `/api/quotes?page=1&size=10`            | List quotes                                                                             |
+| GET    | `/api/quotes/{id}`                      | Get a quote                                                                             |
+| POST   | `/api/quotes`                           | Create a quote through `Quote.Create`: `{"author":"Test Author","text":"A test quote"}` |
+| DELETE | `/api/quotes/{id}`                      | Soft-delete a quote (sets `IsDeleted`; the row is kept)                                 |
+| POST   | `/api/collections`                      | Create a collection: `{"name":"My Favorites","ownerId":1}`                              |
+| POST   | `/api/collections/{id}/items`           | Add an existing quote: `{"quoteId":1}`                                                  |
+| DELETE | `/api/collections/{id}/items/{quoteId}` | Remove a quote from a collection without deleting the quote                             |
 
 Use the IDs returned by the API in subsequent requests. A collection name must
 contain 3 to 80 characters; a collection can hold up to 50 distinct quotes.
@@ -94,3 +99,30 @@ contain 3 to 80 characters; a collection can hold up to 50 distinct quotes.
 Soft-deleting a quote does not update existing collections, so a collection
 may keep the ID of a deleted quote. `OwnerId`
 is stored as data; this API does not provide authentication or authorization.
+
+---
+
+## Manual verification: global query filter
+
+After soft-deleting quote ID 1:
+
+- `GET /api/quotes/1` returned `404 Not Found`.
+- `GET /api/quotes?page=1&size=10` returned `200 OK` with an empty array (`[]`).
+
+This confirms that the global query filter excludes soft-deleted quotes
+from both individual lookups and list queries.
+curl proof
+1.curl.exe -i http://localhost:5183/api/quotes/1
+HTTP/1.1 404 Not Found
+Content-Length: 0
+Date: Thu, 17 Dec 2026 05:09:20 GMT
+Server: Kestrel
+
+2.> curl.exe -i "http://localhost:5183/api/quotes?page=1&size=10"
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 05:10:33 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+[]

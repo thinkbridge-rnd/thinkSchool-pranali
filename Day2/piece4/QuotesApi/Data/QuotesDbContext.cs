@@ -16,6 +16,9 @@ public class QuotesDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Every Quote query skips soft-deleted rows, so no query can forget the check.
+        modelBuilder.Entity<Quote>().HasQueryFilter(q => !q.IsDeleted);
+
         modelBuilder.Entity<Collection>(collection =>
         {
             collection.Property(c => c.Name)
