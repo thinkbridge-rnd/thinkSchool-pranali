@@ -16,15 +16,15 @@ This piece starts from the Piece 3 API. Only the quote code changes.
 
 ## What changed from Piece 3
 
-| File | Change |
-| --- | --- |
-| [Models/Quote.cs](QuotesApi/Models/Quote.cs) | Private constructor and setters, `Quote.Create`, `DomainError`, `QuoteCreateResult`, `IsDeleted` and `SoftDelete()` |
-| [Extensions/QuoteEndpointExtensions.cs](QuotesApi/Extensions/QuoteEndpointExtensions.cs) | POST calls `Quote.Create` and returns `400` with the domain errors |
-| [DTOs/CreateQuoteRequest.cs](QuotesApi/DTOs/CreateQuoteRequest.cs) | Validation attributes removed; the rules live in `Quote.Create` |
-| [Data/QuotesDbContext.cs](QuotesApi/Data/QuotesDbContext.cs) | Global query filter `HasQueryFilter(q => !q.IsDeleted)` hides deleted quotes from every query |
-| [Repositories/QuoteRepository.cs](QuotesApi/Repositories/QuoteRepository.cs) | Delete calls `SoftDelete()`; reads rely on the global query filter |
-| `Migrations/20261208123803_AddQuoteIsDeleted*.cs` and the model snapshot | Add the `IsDeleted` column, default `false` |
-| [WHY.md](WHY.md) | Rich versus anemic model, with a bug scenario |
+| File                                                                                     | Change                                                                                                              |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| [Models/Quote.cs](QuotesApi/Models/Quote.cs)                                             | Private constructor and setters, `Quote.Create`, `DomainError`, `QuoteCreateResult`, `IsDeleted` and `SoftDelete()` |
+| [Extensions/QuoteEndpointExtensions.cs](QuotesApi/Extensions/QuoteEndpointExtensions.cs) | POST calls `Quote.Create` and returns `400` with the domain errors                                                  |
+| [DTOs/CreateQuoteRequest.cs](QuotesApi/DTOs/CreateQuoteRequest.cs)                       | Validation attributes removed; the rules live in `Quote.Create`                                                     |
+| [Data/QuotesDbContext.cs](QuotesApi/Data/QuotesDbContext.cs)                             | Global query filter `HasQueryFilter(q => !q.IsDeleted)` hides deleted quotes from every query                       |
+| [Repositories/QuoteRepository.cs](QuotesApi/Repositories/QuoteRepository.cs)             | Delete calls `SoftDelete()`; reads rely on the global query filter                                                  |
+| `Migrations/20261208123803_AddQuoteIsDeleted*.cs` and the model snapshot                 | Add the `IsDeleted` column, default `false`                                                                         |
+| [WHY.md](WHY.md)                                                                         | Rich versus anemic model, with a bug scenario                                                                       |
 
 The API README, [QuotesApi/README.md](QuotesApi/README.md), describes the model,
 soft delete and all endpoints.
@@ -60,11 +60,34 @@ curl.exe -i http://localhost:5183/api/quotes/1
 
 ## Tests
 
-`Tests.Domain` holds the Collection domain tests carried over from Piece 3:
+`Tests.Domain` checks the domain rules without starting the API or using a
+database. It holds two test classes:
+
+- `CollectionTests`: the Collection rules carried over from Piece 3 (8 tests).
+- [QuoteTests](Tests.Domain/QuoteTests.cs): the rich `Quote` model (23 tests).
+  - Author and text at their limits (1 and 200, 1 and 1000) are accepted.
+  - Blank (`null`, empty, whitespace) or too long values (201, 1001) return a
+    single error for that field.
+  - Values are trimmed before the length check, and inner spaces are kept.
+  - Two invalid fields return both errors, author first, with the exact
+    messages.
+  - A new quote is not deleted; `SoftDelete()` sets `IsDeleted`, and calling it
+    twice keeps it deleted.
 
 ```powershell
 cd Tests.Domain
 dotnet test
 ```
 
-There are no `Quote` tests yet; the assignment does not require them.
+All 31 tests pass. The global query filter needs a database, so it is checked
+manually instead (see [QuotesApi/README.md](QuotesApi/README.md)).
+
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.09] Discovering: Tests.Domain
+[xUnit.net 00:00:00.15] Discovered: Tests.Domain
+[xUnit.net 00:00:00.18] Starting: Tests.Domain
+[xUnit.net 00:00:00.43] Finished: Tests.Domain
+Tests.Domain test net10.0 succeeded (1.3s)
+
+Test summary: total: 31, failed: 0, succeeded: 31, skipped: 0, duration: 1.3s
+Build succeeded with 8 warning(s) in 4.8s
