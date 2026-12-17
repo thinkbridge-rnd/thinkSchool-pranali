@@ -1,0 +1,21 @@
+### Session A (DirtyRead-SessionA.sql) started 11:42:26
+### Session B (DirtyRead-SessionB-RepeatableRead.sql) started 11:42:31
+Changed database context to 'Day9ConcurrencyDb'.
+AccountId AccountName Balance
+--------- ----------- -------
+1 Alice 1000.00
+
+(1 rows affected)
+### Session B finished 11:42:57
+### Session A finished 11:42:57
+### Session A output:
+Changed database context to 'Day9ConcurrencyDb'.
+
+(1 rows affected)
+Session A: Balance updated to 0 (uncommitted).
+Session A: Transaction rolled back.
+AccountId AccountName Balance
+--------- ----------- -------
+1 Alice 1000.00
+
+(1 rows affected)

@@ -1,0 +1,165 @@
+Day 7 Piece 3 - actual output of verify.sql, plus constraint tests
+
+Database : a byte-identical COPY of Day7/QuotesApi/quotes.db
+           (SHA-256 9C8FD9D0E696D780E117B0CDE79DB273C0E8F2CC4BA933DB9E29D299F2F87267),
+           after tags-and-categories.sql was run ON THE COPY.
+           The live database was not changed and does NOT contain the Piece 3 tables.
+Engine   : SQLite 3.49.1 (Microsoft.Data.Sqlite); verify.sql opened the copy read-only
+
+Part 1 - verify.sql: 11 result sets, in this order (expected values worked out by hand):
+  1    Row counts ................ Quotes 22, Tags 9, QuoteTags 22, Categories 3,
+                                   QuoteCategories 15; Match = 1 on all 5
+  2    Quotes unchanged .......... 22 rows, Ids 1-22, 6 authors, 22 NULL owners, sequence 22
+  3a   Integrity ................. ForeignKeysOn 1; every other column 0
+  3b   Foreign keys .............. 4, all ON DELETE CASCADE
+  4a   Tagged/untagged per author  Einstein 6/0, Confucius 3/0, Aurelius 0/2,
+                                   Twain 4/1, Angelou 3/1, Wilde 0/2
+  4b   Q1 EXCEPT vs LEFT JOIN .... Match = 1 on all 6 authors
+  5a   Categories per author ..... classic/modern/inspirational as designed
+  5b   Q2 INTERSECT vs GROUP BY .. Match = 1 on all 6 authors
+  6a   Q3 UNION vs DISTINCT ...... Match = 1 on all 9 tags
+  6b   Counting rule ............. 5 + 4 - 3 = 6 = UnionRows; UnionAllRawRows 14
+
+Rerun    : tags-and-categories.sql was run a second time on the same copy; verify.sql
+           output was identical and the Quotes table was unchanged.
+Quotes   : a full dump of the Quotes table (SELECT * ... ORDER BY Id) was identical before
+           and after tags-and-categories.sql.
+
+Result   : every check matches.
+
+---- Part 1: verify.sql output (unedited) ----
+SQLite 3.49.1 | database: quotes.db (read-only)
+
+### verify.sql
+| TableName       | ExpectedRows | ActualRows | Match |
+|-----------------|--------------|------------|-------|
+| Quotes          | 22           | 22         | 1     |
+| Tags            | 9            | 9          | 1     |
+| QuoteTags       | 22           | 22         | 1     |
+| Categories      | 3            | 3          | 1     |
+| QuoteCategories | 15           | 15         | 1     |
+(5 rows)
+| Quotes | MinId | MaxId | Authors | NullOwners | QuotesSequence |
+|--------|-------|-------|---------|------------|----------------|
+| 22     | 1     | 22    | 6       | 22         | 22             |
+(1 rows)
+| ForeignKeysOn | BrokenForeignKeys | TagLinksWithoutQuote | TagLinksWithoutTag | CategoryLinksWithoutQuote | CategoryLinksWithoutCategory | DuplicateTagNames | DuplicateCategoryNames | DuplicateTagLinks | DuplicateCategoryLinks |
+|---------------|-------------------|----------------------|--------------------|---------------------------|------------------------------|-------------------|------------------------|-------------------|------------------------|
+| 1             | 0                 | 0                    | 0                  | 0                         | 0                            | 0                 | 0                      | 0                 | 0                      |
+(1 rows)
+| TableName       | FromColumn | ToTable    | ToColumn | OnDelete |
+|-----------------|------------|------------|----------|----------|
+| QuoteCategories | CategoryId | Categories | Id       | CASCADE  |
+| QuoteCategories | QuoteId    | Quotes     | Id       | CASCADE  |
+| QuoteTags       | QuoteId    | Quotes     | Id       | CASCADE  |
+| QuoteTags       | TagId      | Tags       | Id       | CASCADE  |
+(4 rows)
+| Author          | Quotes | Tagged | Untagged |
+|-----------------|--------|--------|----------|
+| Albert Einstein | 6      | 6      | 0        |
+| Confucius       | 3      | 3      | 0        |
+| Marcus Aurelius | 2      | 0      | 2        |
+| Mark Twain      | 5      | 4      | 1        |
+| Maya Angelou    | 4      | 3      | 1        |
+| Oscar Wilde     | 2      | 0      | 2        |
+(6 rows)
+| Author          | InExcept | InLeftJoin | Expected | Match |
+|-----------------|----------|------------|----------|-------|
+| Albert Einstein | 0        | 0          | 0        | 1     |
+| Confucius       | 0        | 0          | 0        | 1     |
+| Marcus Aurelius | 1        | 1          | 1        | 1     |
+| Mark Twain      | 0        | 0          | 0        | 1     |
+| Maya Angelou    | 0        | 0          | 0        | 1     |
+| Oscar Wilde     | 1        | 1          | 1        | 1     |
+(6 rows)
+| Author          | Classic | Modern | Inspirational |
+|-----------------|---------|--------|---------------|
+| Albert Einstein | 1       | 1      | 1             |
+| Confucius       | 1       | 0      | 0             |
+| Marcus Aurelius | 1       | 0      | 0             |
+| Mark Twain      | 1       | 1      | 0             |
+| Maya Angelou    | 0       | 1      | 1             |
+| Oscar Wilde     | 0       | 0      | 1             |
+(6 rows)
+| Author          | InIntersect | InGroupBy | Expected | Match |
+|-----------------|-------------|-----------|----------|-------|
+| Albert Einstein | 1           | 1         | 1        | 1     |
+| Confucius       | 0           | 0         | 0        | 1     |
+| Marcus Aurelius | 0           | 0         | 0        | 1     |
+| Mark Twain      | 1           | 1         | 1        | 1     |
+| Maya Angelou    | 0           | 0         | 0        | 1     |
+| Oscar Wilde     | 0           | 0         | 0        | 1     |
+(6 rows)
+| Tag         | QuotesTagged | InClassic | InModern | InUnion | InDistinct | Expected | Match |
+|-------------|--------------|-----------|----------|---------|------------|----------|-------|
+| change      | 1            | 0         | 0        | 0       | 0          | 0        | 1     |
+| courage     | 4            | 0         | 1        | 1       | 1          | 1        | 1     |
+| humour      | 0            | 0         | 0        | 0       | 0          | 0        | 1     |
+| kindness    | 2            | 1         | 1        | 1       | 1          | 1        | 1     |
+| learning    | 5            | 1         | 1        | 1       | 1          | 1        | 1     |
+| persistence | 3            | 1         | 1        | 1       | 1          | 1        | 1     |
+| success     | 2            | 1         | 0        | 1       | 1          | 1        | 1     |
+| truth       | 1            | 0         | 0        | 0       | 0          | 0        | 1     |
+| wisdom      | 4            | 1         | 0        | 1       | 1          | 1        | 1     |
+(9 rows)
+| ClassicTags | ModernTags | SharedTags | ByCountingRule | UnionRows | UnionAllRawRows | RuleHolds |
+|-------------|------------|------------|----------------|-----------|-----------------|-----------|
+| 5           | 4          | 3          | 6              | 6         | 14              | 1         |
+(1 rows)
+
+---- Part 2: constraint tests ----
+Each test ran on its own throwaway copy of the prepared database (never on the live
+database). The runner stops at the first error, so a rejected INSERT is shown by its
+SQLite error message, followed by the row counts of the copy afterwards.
+
+== t1-missing-quote
+SQL   : PRAGMA foreign_keys = ON; INSERT INTO QuoteTags (QuoteId, TagId) VALUES (999, 1);
+Result: REJECTED - SQLite Error 19: 'FOREIGN KEY constraint failed'
+After : | QuoteTags | Tags | QuoteCategories |
+After : |-----------|------|-----------------|
+After : | 22        | 9    | 15              |
+
+== t2-missing-tag
+SQL   : PRAGMA foreign_keys = ON; INSERT INTO QuoteTags (QuoteId, TagId) VALUES (1, 99);
+Result: REJECTED - SQLite Error 19: 'FOREIGN KEY constraint failed'
+After : | QuoteTags | Tags | QuoteCategories |
+After : |-----------|------|-----------------|
+After : | 22        | 9    | 15              |
+
+== t3-missing-category
+SQL   : PRAGMA foreign_keys = ON; INSERT INTO QuoteCategories (QuoteId, CategoryId) VALUES (1, 99);
+Result: REJECTED - SQLite Error 19: 'FOREIGN KEY constraint failed'
+After : | QuoteTags | Tags | QuoteCategories |
+After : |-----------|------|-----------------|
+After : | 22        | 9    | 15              |
+
+== t4-duplicate-link
+SQL   : PRAGMA foreign_keys = ON; INSERT INTO QuoteTags (QuoteId, TagId) VALUES (1, 1);
+Result: REJECTED - SQLite Error 19: 'UNIQUE constraint failed: QuoteTags.QuoteId, QuoteTags.TagId'
+After : | QuoteTags | Tags | QuoteCategories |
+After : |-----------|------|-----------------|
+After : | 22        | 9    | 15              |
+
+== t5-duplicate-name-other-case
+SQL   : PRAGMA foreign_keys = ON; INSERT INTO Tags (Id, Name) VALUES (10, 'Wisdom');
+Result: REJECTED - SQLite Error 19: 'UNIQUE constraint failed: Tags.Name'
+After : | QuoteTags | Tags | QuoteCategories |
+After : |-----------|------|-----------------|
+After : | 22        | 9    | 15              |
+
+== t6-blank-name
+SQL   : PRAGMA foreign_keys = ON; INSERT INTO Tags (Id, Name) VALUES (10, '   ');
+Result: REJECTED - SQLite Error 19: 'CHECK constraint failed: CK_Tags_Name'
+After : | QuoteTags | Tags | QuoteCategories |
+After : |-----------|------|-----------------|
+After : | 22        | 9    | 15              |
+
+== t7-cascade
+SQL   : PRAGMA foreign_keys = ON; SELECT (SELECT COUNT(*) FROM QuoteTags WHERE QuoteId = 9) AS TagLinksFor9, (SELECT COUNT(*) FROM QuoteCategories WHERE QuoteId = 9) AS CategoryLinksFor9; DELETE FROM Quotes WHERE Id = 9; SELECT (SELECT COUNT(*) FROM Quotes) AS Quotes, (SELECT COUNT(*) FROM QuoteTags) AS QuoteTags, (SELECT COUNT(*) FROM QuoteCategories) AS QuoteCategories, (SELECT COUNT(*) FROM QuoteTags WHERE QuoteId = 9) AS TagLinksFor9, (SELECT COUNT(*) FROM QuoteCategories WHERE QuoteId = 9) AS CategoryLinksFor9, (SELECT COUNT(*) FROM pragma_foreign_key_check) AS BrokenForeignKeys;
+Result:
+| TagLinksFor9 | CategoryLinksFor9 |
+|--------------|-------------------|
+| 1            | 2                 |
+| Quotes | QuoteTags | QuoteCategories | TagLinksFor9 | CategoryLinksFor9 | BrokenForeignKeys |
+|--------|-----------|-----------------|--------------|-------------------|-------------------|
+| 21     | 21        | 13              | 0            | 0                 | 0                 |

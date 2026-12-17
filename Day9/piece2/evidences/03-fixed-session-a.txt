@@ -1,0 +1,16 @@
+### Session A (Deadlock-SessionA.sql) started 12:10:48
+Changed database context to 'Day9ConcurrencyDb'.
+
+(1 rows affected)
+Session A: locked AccountId 1, waiting 10 s...
+
+(1 rows affected)
+Session A: locked AccountId 2.
+Session A: committed.
+AccountId AccountName Balance
+--------- ----------- -------
+1 Alice 1000.00
+2 Bob 1500.00
+
+(2 rows affected)
+### Session A finished 12:11:08

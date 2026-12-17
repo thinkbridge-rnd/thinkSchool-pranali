@@ -1,0 +1,16 @@
+﻿{
+  "defaultDomain": "politedesert-378fa018.centralindia.azurecontainerapps.io",
+  "location": "Central India",
+  "logsDestination": "log-analytics",
+  "name": "thinkschool-env",
+  "state": "Succeeded",
+  "staticIp": "4.224.152.74",
+  "workloadProfiles": [
+    {
+      "enableFips": false,
+      "name": "Consumption",
+      "workloadProfileType": "Consumption"
+    }
+  ],
+  "workspaceCustomerId": "1992c4a8-bec4-42d4-b36d-ba8475dc1810"
+}

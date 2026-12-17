@@ -1,0 +1,16 @@
+### Session B (Fixed-SessionB.sql) started 12:10:51
+Changed database context to 'Day9ConcurrencyDb'.
+
+(1 rows affected)
+Session B: locked AccountId 1, waiting 10 s...
+
+(1 rows affected)
+Session B: locked AccountId 2.
+Session B: committed.
+AccountId AccountName Balance
+--------- ----------- -------
+1 Alice 1000.00
+2 Bob 1500.00
+
+(2 rows affected)
+### Session B finished 12:11:08

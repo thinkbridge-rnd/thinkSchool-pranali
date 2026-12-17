@@ -1,0 +1,20 @@
+### Session B (PhantomRead-SessionB-RepeatableRead.sql) started 11:36:13
+### Session A (PhantomRead-SessionA.sql) started 11:36:19
+Changed database context to 'Day9ConcurrencyDb'.
+
+(1 rows affected)
+Session A: Inserted AccountId 4 and committed.
+### Session A finished 11:36:19
+### Session B finished 11:36:49
+### Session B output:
+Changed database context to 'Day9ConcurrencyDb'.
+FirstCount
+----------
+3
+
+(1 rows affected)
+SecondCount
+-----------
+4
+
+(1 rows affected)

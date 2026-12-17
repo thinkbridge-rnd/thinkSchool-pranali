@@ -1,0 +1,14 @@
+### Session B (Deadlock-SessionB.sql) started 12:09:33
+Changed database context to 'Day9ConcurrencyDb'.
+
+(1 rows affected)
+Session B: locked AccountId 2, waiting 10 s...
+Msg 1205, Level 13, State 51, Server c23daf13680b, Line 14
+Transaction (Process ID 53) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+AccountId AccountName Balance
+--------- ----------- -------
+1 Alice 900.00
+2 Bob 1600.00
+
+(2 rows affected)
+### Session B finished 12:09:47

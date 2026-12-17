@@ -1,0 +1,9 @@
+﻿{
+  "fqdn": "ca-quotes-api.politedesert-378fa018.centralindia.azurecontainerapps.io",
+  "image": "acrquotesdm2k3v5dqmfv4.azurecr.io/thinkschool-quotes-api/quotes-api-quotes-day5:azd-deploy-1796985957",
+  "maxReplicas": 1,
+  "minReplicas": 0,
+  "name": "ca-quotes-api",
+  "revision": "ca-quotes-api--azd-1796986093",
+  "targetPort": 8080
+}

@@ -1,0 +1,12 @@
+Changed database context to 'Day8IndexingDb'.
+Moment IndexName                                                                                                                        UsedPages           
+------ -------------------------------------------------------------------------------------------------------------------------------- --------------------
+before IX_SalesRecordsCovering_CustomerId                                                                                                                176
+Moment IndexName                                                                                                                        UsedPages           
+------ -------------------------------------------------------------------------------------------------------------------------------- --------------------
+after  IX_SalesRecordsCovering_CustomerId                                                                                                                340
+IndexName                                                                                                                        ColumnName                                                                                                                       ColumnRole
+-------------------------------------------------------------------------------------------------------------------------------- -------------------------------------------------------------------------------------------------------------------------------- ----------
+IX_SalesRecordsCovering_CustomerId                                                                                               CustomerId                                                                                                                       KEY       
+IX_SalesRecordsCovering_CustomerId                                                                                               OrderDate                                                                                                                        INCLUDE   
+IX_SalesRecordsCovering_CustomerId                                                                                               TotalAmount                                                                                                                      INCLUDE   

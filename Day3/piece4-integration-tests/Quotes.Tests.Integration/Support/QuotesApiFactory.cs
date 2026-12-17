@@ -1,0 +1,68 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using QuotesApi.Services;
+
+namespace Quotes.Tests.Integration.Support;
+
+// Starts the real API in memory. Each instance has its own database and its own clock.
+// Create one per test, so no test sees another test's data.
+public sealed class QuotesApiFactory : WebApplicationFactory<Program>
+{
+    public const string Key = "integration-test-signing-key-at-least-32-bytes!!";
+    public const string Issuer = "QuotesApi.Tests";
+    public const string Audience = "QuotesApi.Tests.Clients";
+    public const string SeedEmail = "seed@example.com";
+    public const string SeedPassword = "correct-password-for-tests";
+
+    // A unique name per factory, so each test gets a separate database.
+    private readonly string _connectionString =
+        $"Data Source=quotes-integration-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+
+    // Keeps the in-memory database alive. When this connection closes, the database is deleted.
+    private readonly SqliteConnection _keepAlive;
+
+    public QuotesApiFactory()
+    {
+        _keepAlive = new SqliteConnection(_connectionString);
+        _keepAlive.Open();
+    }
+
+    // The fake clock the API uses for time. Tests move it forward or back.
+    // It starts at the real current time on purpose. The app reads IClock when it issues tokens and
+    // when it checks refresh-token expiry, but the JWT bearer handler checks access-token expiry
+    // against the real system time. Starting both clocks at the same moment keeps access tokens
+    // issued by /api/auth/login valid for real requests. A fixed past date would make every
+    // login-issued access token already expired.
+    public FakeClock Clock { get; } = new(DateTimeOffset.UtcNow);
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // "Testing", not the default "Development": Development also loads the developer's
+        // user-secrets, which would make the test configuration depend on the machine.
+        builder.UseEnvironment("Testing");
+
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
+        builder.UseSetting("Jwt:Key", Key);
+        builder.UseSetting("Jwt:Issuer", Issuer);
+        builder.UseSetting("Jwt:Audience", Audience);
+        builder.UseSetting("Seed:Email", SeedEmail);
+        builder.UseSetting("Seed:Password", SeedPassword);
+
+        // Swaps the real clock for the fake one.
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IClock>();
+            services.AddSingleton<IClock>(Clock);
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+            _keepAlive.Dispose();
+    }
+}

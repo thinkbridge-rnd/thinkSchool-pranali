@@ -1,0 +1,2 @@
+# azd local environment files (contain JWT_SIGNING_KEY and subscription details)
+.azure/
