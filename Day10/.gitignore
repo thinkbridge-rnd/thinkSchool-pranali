@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+
+# Local SQLite database (recreated and seeded by the app)
+*.db
+*.db-shm
+*.db-wal
+
+# BenchmarkDotNet generated reports and logs
+BenchmarkDotNet.Artifacts/
