@@ -7,10 +7,21 @@ using Microsoft.Extensions.Logging;
 // Usage (always in Release):
 //   dotnet run -c Release             -> change tracker demos
 //   dotnet run -c Release -- bench    -> BenchmarkDotNet: tracking vs AsNoTracking
+//   dotnet run -c Release -- queries  -> Task 2: query translation and projections (SQL logged)
 
 if (args.Length > 0 && args[0] == "bench")
 {
     BenchmarkRunner.Run<TrackingBenchmarks>();
+    return;
+}
+
+if (args.Length > 0 && args[0] == "queries")
+{
+    Seeder.EnsureSeeded();
+    QueryDemos.FullEntityQuery();
+    QueryDemos.DtoProjection();
+    QueryDemos.AccidentalClientEvaluation();
+    QueryDemos.ServerSideFilter();
     return;
 }
 
@@ -250,5 +261,75 @@ public class TrackingBenchmarks
     {
         using var ctx = new QuotesContext();
         return ctx.Quotes.AsNoTracking().ToList();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Day 10 Task 2: query translation and projections
+// ---------------------------------------------------------------------------
+
+// DTO with only the 3 columns we need.
+public record QuoteSummary(int Id, string Author, int Likes);
+
+public static class QueryDemos
+{
+    private static void Title(string text)
+        => Console.WriteLine($"{Environment.NewLine}=== {text} ===");
+
+    // Plain C# method: EF Core cannot translate it to SQL.
+    private static bool IsPopular(Quote quote) => quote.Likes >= 900;
+
+    // 1. Full entity query: SQL selects all six columns.
+    public static void FullEntityQuery()
+    {
+        Title("Task 2.1: Full entity query");
+        using var ctx = new QuotesContext(logSql: true);
+
+        List<Quote> quotes = ctx.Quotes.AsNoTracking().ToList();
+
+        Console.WriteLine($"Rows returned: {quotes.Count}");
+    }
+
+    // 2. DTO projection: SQL selects only Id, Author and Likes.
+    public static void DtoProjection()
+    {
+        Title("Task 2.2: DTO projection with Select()");
+        using var ctx = new QuotesContext(logSql: true);
+
+        List<QuoteSummary> summaries = ctx.Quotes
+            .Select(q => new QuoteSummary(q.Id, q.Author, q.Likes))
+            .ToList();
+
+        Console.WriteLine($"Rows returned: {summaries.Count}");
+    }
+
+    // 3. Accidental client-side evaluation: AsEnumerable() switches from SQL to C#,
+    //    so the database sends every row and the filter runs in application memory.
+    public static void AccidentalClientEvaluation()
+    {
+        Title("Task 2.3: Accidental client-side evaluation");
+        using var ctx = new QuotesContext(logSql: true);
+
+        List<Quote> popular = ctx.Quotes
+            .AsNoTracking()
+            .AsEnumerable()      // everything after this line runs in C#, not in SQL
+            .Where(IsPopular)
+            .ToList();
+
+        Console.WriteLine($"Popular quotes: {popular.Count} (SQL has no WHERE: all rows were sent to the app and filtered in memory)");
+    }
+
+    // 4. Corrected: a translatable condition, so the database does the filtering.
+    public static void ServerSideFilter()
+    {
+        Title("Task 2.4: Corrected: filtering in the database");
+        using var ctx = new QuotesContext(logSql: true);
+
+        List<Quote> popular = ctx.Quotes
+            .AsNoTracking()
+            .Where(q => q.Likes >= 900)
+            .ToList();
+
+        Console.WriteLine($"Popular quotes: {popular.Count} (SQL has a WHERE: only matching rows were sent)");
     }
 }
