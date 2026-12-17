@@ -16,7 +16,6 @@ public class QuoteRepository(
             page, size);
 
         return await db.Quotes
-            .Where(q => !q.IsDeleted)
             .OrderBy(q => q.Id)
             .Skip((page - 1) * size)
             .Take(size)
@@ -31,7 +30,7 @@ public class QuoteRepository(
 
         return await db.Quotes
             .FirstOrDefaultAsync(
-                q => q.Id == id && !q.IsDeleted, cancellationToken);
+                q => q.Id == id, cancellationToken);
     }
 
     public async Task<Quote> AddAsync(
@@ -63,12 +62,12 @@ public class QuoteRepository(
             return false;
         }
 
-        quote.SoftDelete();
+        db.Quotes.Remove(quote);
 
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
-            "Quote with ID {QuoteId} soft-deleted successfully", id);
+            "Quote with ID {QuoteId} deleted successfully", id);
 
         return true;
     }

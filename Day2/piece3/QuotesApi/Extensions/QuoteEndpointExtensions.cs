@@ -40,17 +40,33 @@ public static class QuoteEndpointExtensions
             IQuoteRepository repository,
             CancellationToken cancellationToken) =>
         {
-            var result = Quote.Create(request.Author, request.Text);
+            var errors = new Dictionary<string, string[]>();
 
-            if (!result.IsSuccess)
+            if (string.IsNullOrWhiteSpace(request.Author) ||
+                request.Author.Length < 2 ||
+                request.Author.Length > 100)
             {
-                return Results.ValidationProblem(
-                    result.Errors.ToDictionary(
-                        e => e.Field, e => new[] { e.Message }));
+                errors["author"] = ["Author must contain 2–100 characters."];
             }
 
+            if (string.IsNullOrWhiteSpace(request.Text) ||
+                request.Text.Length < 3 ||
+                request.Text.Length > 1000)
+            {
+                errors["text"] = ["Quote text must contain 3–1000 characters."];
+            }
+
+            if (errors.Count > 0)
+                return Results.ValidationProblem(errors);
+
+            var quote = new Quote
+            {
+                Author = request.Author.Trim(),
+                Text = request.Text.Trim()
+            };
+
             var created = await repository.AddAsync(
-                result.Quote!, cancellationToken);
+                quote, cancellationToken);
 
             return Results.Created(
                 $"/api/quotes/{created.Id}", created);
