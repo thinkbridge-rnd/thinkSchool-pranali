@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -19,8 +18,14 @@ namespace QuotesApi.Tests;
 
 public class CancellationTests
 {
-    [Fact]
-    public async Task CancellingRequestStopsCollectionCreation()
+    // Each case blocks in the first repository call its endpoint makes:
+    // create -> AddAsync; add-item and remove-item -> GetByIdAsync.
+    [Theory]
+    [InlineData("POST", "/api/collections", """{"name":"Favorites","ownerId":1}""", nameof(ICollectionRepository.AddAsync))]
+    [InlineData("POST", "/api/collections/1/items", """{"quoteId":1}""", nameof(ICollectionRepository.GetByIdAsync))]
+    [InlineData("DELETE", "/api/collections/1/items/1", null, nameof(ICollectionRepository.GetByIdAsync))]
+    public async Task CancellingRequestStopsCollectionOperation(
+        string method, string path, string? body, string expectedRepositoryCall)
     {
         using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -44,12 +49,16 @@ public class CancellationTests
 
         try
         {
-            var request = client.PostAsJsonAsync(
-                "/api/collections",
-                new { name = "Favorites", ownerId = 1 },
-                cancellation.Token);
+            using var message = new HttpRequestMessage(new HttpMethod(method), path);
+            if (body is not null)
+            {
+                message.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+            }
+
+            var request = client.SendAsync(message, cancellation.Token);
 
             await repository.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(expectedRepositoryCall, repository.BlockedCall);
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
@@ -100,15 +109,30 @@ public class CancellationTests
         public TaskCompletionSource Release { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Completed { get; private set; }
+        public string? BlockedCall { get; private set; }
 
         public async Task<Collection> AddAsync(Collection collection, CancellationToken cancellationToken)
         {
+            await BlockUntilReleasedOrCancelledAsync(nameof(AddAsync), cancellationToken);
+            return collection;
+        }
+
+        public async Task<Collection?> GetByIdAsync(int id, CancellationToken cancellationToken)
+        {
+            await BlockUntilReleasedOrCancelledAsync(nameof(GetByIdAsync), cancellationToken);
+            return null;
+        }
+
+        // Waits until the test either releases it or cancels the request's token.
+        private async Task BlockUntilReleasedOrCancelledAsync(
+            string call, CancellationToken cancellationToken)
+        {
+            BlockedCall = call;
             Started.TrySetResult();
             try
             {
                 await Release.Task.WaitAsync(cancellationToken);
                 Completed = true;
-                return collection;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -116,9 +140,6 @@ public class CancellationTests
                 throw;
             }
         }
-
-        public Task<Collection?> GetByIdAsync(int id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
 
         public Task UpdateAsync(Collection collection, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
