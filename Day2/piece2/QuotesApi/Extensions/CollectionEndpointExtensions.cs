@@ -10,10 +10,15 @@ public static class CollectionEndpointExtensions
     {
         var group = app.MapGroup("/api/collections");
 
+        group.MapGet("/{id:int}", GetAsync)
+            .WithName("GetCollection")
+            .WithSummary("Get a collection with its items")
+            .Produces<CollectionResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
         group.MapPost("/", CreateAsync)
             .WithName("CreateCollection")
             .WithSummary("Create a collection")
-            .Produces<CollectionResponse>(StatusCodes.Status200OK)
+            .Produces<CollectionResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem();
         group.MapPost("/{id:int}/items", AddItemAsync)
             .WithName("AddCollectionItem")
@@ -33,6 +38,17 @@ public static class CollectionEndpointExtensions
         return app;
     }
 
+    private static async Task<IResult> GetAsync(
+        int id,
+        ICollectionService service,
+        CancellationToken cancellationToken)
+    {
+        var collection = await service.GetAsync(id, cancellationToken);
+        return collection is not null
+            ? Results.Ok(ToResponse(collection))
+            : Results.NotFound();
+    }
+
     private static async Task<IResult> CreateAsync(
         CreateCollectionRequest request,
         ICollectionService service,
@@ -48,7 +64,7 @@ public static class CollectionEndpointExtensions
 
         var result = await service.CreateAsync(request.Name, request.OwnerId.Value, cancellationToken);
         return result.Collection is not null
-            ? Results.Ok(ToResponse(result.Collection))
+            ? Results.Created($"/api/collections/{result.Collection.Id}", ToResponse(result.Collection))
             : ToErrorResponse(result);
     }
 
@@ -94,9 +110,15 @@ public static class CollectionEndpointExtensions
 
     private static IResult ToErrorResponse(CollectionResult result)
     {
-        if (result.Error is CollectionError.InvalidName or CollectionError.InvalidQuoteId)
+        if (result.Error is CollectionError.InvalidName or CollectionError.InvalidOwnerId
+            or CollectionError.InvalidQuoteId)
         {
-            var field = result.Error == CollectionError.InvalidName ? "name" : "quoteId";
+            var field = result.Error switch
+            {
+                CollectionError.InvalidName => "name",
+                CollectionError.InvalidOwnerId => "ownerId",
+                _ => "quoteId"
+            };
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
                 [field] = [result.Message!]

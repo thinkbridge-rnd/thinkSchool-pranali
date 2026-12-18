@@ -1,6 +1,7 @@
 namespace QuotesApi.Models;
 
-public sealed class CollectionItem
+// A record, so two items with the same values are equal.
+public sealed record CollectionItem
 {
     internal CollectionItem(int quoteId, DateTimeOffset addedAt)
     {
