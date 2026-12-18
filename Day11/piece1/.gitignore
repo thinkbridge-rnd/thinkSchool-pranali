@@ -1,2 +1,16 @@
+# Build output (same rules as Day7/.gitignore)
+**/bin/
+**/obj/
+**/TestResults/
+
+# Local SQLite files (not used by Day 11, kept for safety)
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
 # Visual Studio / SSMS local cache (editor indexes, not project files)
 .vs/
+
+# Local SQL log captured during profiling (not committed)
+day11-sql-log.txt
