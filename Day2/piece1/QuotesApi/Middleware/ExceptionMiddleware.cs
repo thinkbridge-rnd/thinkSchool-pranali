@@ -12,6 +12,21 @@ public class ExceptionMiddleware(
         {
             await next(context);
         }
+        catch (BadHttpRequestException exception) when (!context.Response.HasStarted)
+        {
+            // Malformed JSON or a missing required value is a client mistake,
+            // so return its status code (400) instead of a 500.
+            logger.LogWarning(
+                exception,
+                "Bad request while processing {Path}",
+                context.Request.Path);
+
+            await WriteProblemAsync(
+                context,
+                exception.StatusCode,
+                "The request is invalid.",
+                exception.Message);
+        }
         catch (Exception exception)
         {
             logger.LogError(
@@ -22,22 +37,30 @@ public class ExceptionMiddleware(
             if (context.Response.HasStarted)
                 throw;
 
-            context.Response.Clear();
-
-            var problem = new ProblemDetails
-            {
-                Status = StatusCodes.Status500InternalServerError,
-                Title = "An unexpected error occurred.",
-                Detail = "The server encountered an internal error.",
-                Instance = context.Request.Path
-            };
-
-            context.Response.StatusCode =
-                StatusCodes.Status500InternalServerError;
-
-            context.Response.ContentType = "application/problem+json";
-
-            await context.Response.WriteAsJsonAsync(problem);
+            await WriteProblemAsync(
+                context,
+                StatusCodes.Status500InternalServerError,
+                "An unexpected error occurred.",
+                "The server encountered an internal error.");
         }
+    }
+
+    private static async Task WriteProblemAsync(
+        HttpContext context, int statusCode, string title, string detail)
+    {
+        context.Response.Clear();
+
+        var problem = new ProblemDetails
+        {
+            Status = statusCode,
+            Title = title,
+            Detail = detail,
+            Instance = context.Request.Path
+        };
+
+        context.Response.StatusCode = statusCode;
+
+        await context.Response.WriteAsJsonAsync(
+            problem, options: null, contentType: "application/problem+json");
     }
 }

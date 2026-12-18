@@ -49,8 +49,7 @@ collection when adding an item.
 
 A singleton is created once and kept until the application stops. If it took
 `QuotesDbContext` in its constructor, it would keep the first context it got
-forever, so every request would share that one context. This is dangerous
-because:
+forever, so every request would share that one context.
 
 - A `DbContext` is not thread-safe. Two requests using it at the same time can
   fail with "A second operation was started on this context instance".
