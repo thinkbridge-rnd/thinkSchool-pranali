@@ -1,0 +1,133 @@
+QUOTES API - CURL TEST RESULTS
+API run on a fresh temporary SQLite database (Development environment).
+
+### 1. List quotes (empty database)
+$ curl -s -i "http://localhost:5183/api/quotes?page=1&size=10"
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 12:42:39 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"items":[],"page":1,"size":10,"totalCount":0}
+
+### 2. Create a quote (body from quote.json)
+$ curl -s -i -X POST http://localhost:5183/api/quotes -H 'Content-Type: application/json' --data @quote.json
+
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Location: /api/quotes/1
+Transfer-Encoding: chunked
+
+{"id":1,"author":"Albert Einstein","text":"Keep moving."}
+
+### 3. Create a second quote
+$ curl -s -i -X POST http://localhost:5183/api/quotes -H 'Content-Type: application/json' --data '{"author":"Ada Lovelace","text":"That brain of mine is something more than merely mortal."}'
+
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Location: /api/quotes/2
+Transfer-Encoding: chunked
+
+{"id":2,"author":"Ada Lovelace","text":"That brain of mine is something more than merely mortal."}
+
+### 4. List page 1 with size 1 (totalCount shows there are 2 quotes)
+$ curl -s -i "http://localhost:5183/api/quotes?page=1&size=1"
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"items":[{"id":1,"author":"Albert Einstein","text":"Keep moving."}],"page":1,"size":1,"totalCount":2}
+
+### 5. List page 2 with size 1
+$ curl -s -i "http://localhost:5183/api/quotes?page=2&size=1"
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"items":[{"id":2,"author":"Ada Lovelace","text":"That brain of mine is something more than merely mortal."}],"page":2,"size":1,"totalCount":2}
+
+### 6. Get quote by id
+$ curl -s -i http://localhost:5183/api/quotes/1
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"id":1,"author":"Albert Einstein","text":"Keep moving."}
+
+### 7. Create with invalid author and text (validation error)
+$ curl -s -i -X POST http://localhost:5183/api/quotes -H 'Content-Type: application/json' --data '{"author":"","text":"Hi"}'
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/problem+json
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"author":["Author must contain 2–100 characters."],"text":["Quote text must contain 3–1000 characters."]}}
+
+### 8. Create with malformed JSON (was 500 before the middleware fix)
+$ curl -s -i -X POST http://localhost:5183/api/quotes -H 'Content-Type: application/json' --data '{author: Ada, text: Hello}'
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/problem+json
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"title":"The request is invalid.","status":400,"detail":"Failed to read parameter \"CreateQuoteRequest request\" from the request body as JSON.","instance":"/api/quotes"}
+
+### 9. List without page and size (was 500 before the middleware fix)
+$ curl -s -i http://localhost:5183/api/quotes
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/problem+json
+Date: Thu, 17 Dec 2026 12:42:40 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"title":"The request is invalid.","status":400,"detail":"Required parameter \"int page\" was not provided from query string.","instance":"/api/quotes"}
+
+### 10. List with invalid size
+$ curl -s -i "http://localhost:5183/api/quotes?page=1&size=0"
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/problem+json
+Date: Thu, 17 Dec 2026 12:42:41 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"pagination":["Page must be positive and size must be between 1 and 100."]}}
+
+### 11. Delete quote
+$ curl -s -i -X DELETE http://localhost:5183/api/quotes/1
+
+HTTP/1.1 204 No Content
+Date: Thu, 17 Dec 2026 12:42:41 GMT
+Server: Kestrel
+
+
+
+### 12. Get deleted quote
+$ curl -s -i http://localhost:5183/api/quotes/1
+
+HTTP/1.1 404 Not Found
+Content-Length: 0
+Date: Thu, 17 Dec 2026 12:42:41 GMT
+Server: Kestrel
+
+

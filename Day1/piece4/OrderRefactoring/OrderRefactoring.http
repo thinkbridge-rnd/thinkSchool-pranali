@@ -1,0 +1,29 @@
+@OrderRefactoring_HostAddress = http://localhost:5084
+
+POST {{OrderRefactoring_HostAddress}}/api/orders
+Content-Type: application/json
+
+{
+  "customer": {
+    "name": "Jane Smith",
+    "email": "jane@example.com",
+    "phone": "555-123-4567",
+    "address": {
+      "addressLine1": "123 Main Street",
+      "city": "Seattle",
+      "state": "WA",
+      "postalCode": "98101",
+      "country": "USA"
+    }
+  },
+  "products": [
+    {
+      "productId": 2,
+      "quantity": 2
+    }
+  ],
+  "discountCode": "SAVE10",
+  "shippingMethod": "standard"
+}
+
+###

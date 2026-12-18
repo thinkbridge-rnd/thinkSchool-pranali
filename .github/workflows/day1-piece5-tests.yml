@@ -1,0 +1,28 @@
+name: Day 1 Piece 5 tests
+
+on:
+  push:
+    paths:
+      - "Day1/piece5/**"
+      - ".github/workflows/day1-piece5-tests.yml"
+  pull_request:
+    paths:
+      - "Day1/piece5/**"
+      - ".github/workflows/day1-piece5-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore, build and run the tests
+        run: dotnet test Day1/piece5/OrderRefactoring.Tests/OrderRefactoring.Tests.csproj
