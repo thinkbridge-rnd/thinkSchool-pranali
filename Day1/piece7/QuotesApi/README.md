@@ -32,7 +32,7 @@ in Git.
 
 | Method | Path | Purpose | Responses |
 | --- | --- | --- | --- |
-| GET | `/api/quotes?page=1&size=10` | List quotes | 200, 400 |
+| GET | `/api/quotes?page=1&size=10` | List quotes: `{"items":[...],"page":1,"size":10,"totalCount":2}` | 200, 400 |
 | GET | `/api/quotes/{id}` | Get a quote | 200, 404 |
 | POST | `/api/quotes` | Create a quote: `{"author":"Test Author","text":"A test quote"}` | 201, 400 |
 | DELETE | `/api/quotes/{id}` | Delete a quote | 204, 404 |
@@ -70,6 +70,18 @@ in Git.
 - Malformed JSON used to return 500; it now returns 400 (same fix as Piece 3).
 - Added short comments to every source file and the evidence below.
 
+## Carried forward from Piece 3
+
+Piece 7 was started from the Quotes API before Piece 3's review fixes, so
+those fixes were copied in afterwards. The shared quote files now match
+Piece 3 except for the code comments:
+
+- The list endpoint returns `{ items, page, size, totalCount }` instead of a
+  bare array (`PagedResponse<T>` and `CountAsync`).
+- `[Required]` / `[StringLength]` removed from `CreateQuoteRequest`. Minimal
+  APIs do not run them, and the endpoint already checks the same rules.
+- Bad requests (malformed JSON, missing `page`) return 400 instead of 500.
+
 ## Evidence
 
 Run on 17 December 2026 against a fresh, empty database
@@ -98,3 +110,14 @@ Writing the JSON in the command line itself breaks PowerShell's quoting.
 | 14 | `GET /api/collections/999` | 404 | (empty) |
 | 15 | Add quotes 1 to 51 to a new collection | 50 × 200, then 409 | `A collection cannot contain more than 50 items.` |
 | 16 | `POST /api/quotes` with broken JSON (quoting split by PowerShell) | 400 | `The request is invalid.` (was 500 before the fix) |
+
+Quote list checks after carrying the Piece 3 fixes forward, run on
+18 December 2026 against a fresh, empty database:
+
+| # | Request | Status | Response |
+| --- | --- | --- | --- |
+| 17 | `GET /api/quotes?page=1&size=10` (empty database) | 200 | `{"items":[],"page":1,"size":10,"totalCount":0}` |
+| 18 | `GET /api/quotes?page=1&size=1` (after creating 2 quotes) | 200 | `items` holds quote 1, `"totalCount":2` |
+| 19 | `GET /api/quotes?page=2&size=1` | 200 | `items` holds quote 2, `"totalCount":2` |
+| 20 | `GET /api/quotes?size=10` (no `page`) | 400 | `Required parameter "int page" was not provided from query string.` |
+| 21 | `POST /api/quotes` `{"author":"A","text":"Short author."}` | 400 | `author: Author must contain 2–100 characters.` |
