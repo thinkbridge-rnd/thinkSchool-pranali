@@ -17,10 +17,15 @@ in Git.
 
 ## Dependency injection
 
-- `ICollectionService` is transient: each resolution creates a new service.
-- The repositories and `QuotesDbContext` are scoped to a request.
-- `IClock` is a singleton. `SystemClock` supplies the UTC time used when adding
+- `ICollectionService` is transient: a new instance every time it is resolved.
+- The repositories and `QuotesDbContext` are scoped: one instance per request,
+  shared within that request, not across requests.
+- `IClock` is a singleton: one instance shared across all requests for the
+  application's lifetime. `SystemClock` supplies the UTC time used when adding
   an item to a collection.
+- A scoped `DbContext` must never be injected into a singleton. The singleton
+  would keep one context forever and share it across requests, and a
+  `DbContext` is not thread-safe. See the [piece README](../README.md#service-lifetimes).
 
 The collection service receives `IClock` through its constructor and passes
 the time to the collection. A test can supply a fake clock with a fixed time.
