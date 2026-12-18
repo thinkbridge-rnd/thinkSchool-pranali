@@ -37,6 +37,33 @@ services.AddSingleton<IClock, SystemClock>();
 receives the clock through constructor injection and passes its time to the
 collection when adding an item.
 
+## Service lifetimes
+
+| Lifetime  | Meaning                                                                    | Used for                                                       |
+| --------- | -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Transient | A new instance every time it is resolved.                                  | `ICollectionService`                                           |
+| Scoped    | One instance per request, shared within that request, not across requests. | `QuotesDbContext`, `IQuoteRepository`, `ICollectionRepository` |
+| Singleton | One instance shared across all requests for the application's lifetime.    | `IClock`                                                       |
+
+### Why a scoped `DbContext` must not go into a singleton
+
+A singleton is created once and kept until the application stops. If it took
+`QuotesDbContext` in its constructor, it would keep the first context it got
+forever, so every request would share that one context.
+
+- A `DbContext` is not thread-safe. Two requests using it at the same time can
+  fail with "A second operation was started on this context instance".
+- Its change tracker keeps every entity it has loaded, so memory keeps growing
+  and later requests can see stale data instead of what is in the database.
+- In the Development environment, ASP.NET Core validates scopes, so this
+  mistake throws "Cannot consume scoped service … from singleton" when the app
+  starts or the service is resolved, instead of failing silently in production.
+
+That is why `IClock` can be a singleton (it holds no state and depends on nothing scoped), while the repositories that use `QuotesDbContext` are scoped.
+The lifetime test builds the container with `ValidateScopes = true`, and it
+checks that resolving `ICollectionService` outside a scope throws,
+because it depends on scoped repositories.
+
 ## Test using a fake clock
 
 The following test and fake clock are from
