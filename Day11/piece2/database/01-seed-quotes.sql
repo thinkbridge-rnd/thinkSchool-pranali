@@ -8,8 +8,13 @@
       - every later run:  checks that the 50,000 rows are exactly as expected and inserts nothing
       - damaged data:     stops with an error and changes nothing (run 99-cleanup-seed-quotes.sql, then seed again)
 
-    It only INSERTs. It never updates or deletes, never touches dbo.Users or quotes created
-    through the API, and creates no indexes (the missing index on Author is what Day 11 measures).
+    It only INSERTs. It never updates or deletes, and never touches dbo.Users or quotes created
+    through the API.
+
+    It does not create indexes. The table and its indexes come from the EF Core migrations that the
+    API applies at startup. In Piece 2 the composite index IX_Quotes_Author_CreatedAt_Id
+    (Author ASC, CreatedAt DESC, Id DESC, with Text included) is created by the migration
+    BoundAuthorAndIndexAuthorQuotes, not by this script. 02-verify-seed.sql, check 5, verifies it.
 
     How to run (SSMS): open this file, choose Day11OptimizationDb in the database box, press F5.
     The script has no USE statement on purpose: you choose the database, the guard checks it.
@@ -83,7 +88,7 @@ BEGIN TRANSACTION;
     BEGIN
         -- Already seeded: accept it only if it is exactly the expected data.
         -- The join matches on CreatedAt (an ordinary, hashable type); Author and Text are
-        -- nvarchar(max) in dbo.Quotes, so they are compared as an extra condition only.
+        -- compared as an extra condition only. (Text is nvarchar(max) in dbo.Quotes.)
         DECLARE @Matched int, @DistinctMatched int;
 
         SELECT  @Matched         = COUNT(*),
@@ -103,7 +108,7 @@ BEGIN TRANSACTION;
 
 COMMIT TRANSACTION;
 
--- Report: one row, easy to screenshot.
+-- Report: one row.
 SELECT  @Inserted                                                                     AS InsertedThisRun,
         (SELECT COUNT(*) FROM dbo.Quotes WHERE CreatedByUserId = @Marker)             AS SeedQuotes,
         (SELECT COUNT(DISTINCT CAST(Author AS nvarchar(100)))

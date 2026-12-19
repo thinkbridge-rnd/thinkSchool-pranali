@@ -6,7 +6,7 @@ namespace QuotesApi.Data;
 // Same model as QuotesDbContext, but its migrations (Migrations/SqlServer) use SQL Server column types.
 // The SQLite migrations cannot run on SQL Server, so each provider keeps its own set.
 //
-// Piece 2 changes, SQL Server only (SQLite has no INCLUDE and no descending index keys):
+// Piece 2 changes, SQL Server only (SQLite supports descending index keys, but it has no INCLUDE syntax):
 //   1. Quote.Author becomes nvarchar(100) instead of nvarchar(max). SQL Server cannot index nvarchar(max).
 //      100 matches CreateQuoteRequest's [StringLength(100)], so the API already rejects longer authors.
 //   2. A composite index for "one author's latest quotes": (Author, CreatedAt DESC, Id DESC) INCLUDE (Text).

@@ -15,10 +15,18 @@ Install the .NET 10 SDK, open a terminal in this directory, and run:
 dotnet run --launch-profile http
 ```
 
-The API listens at `http://localhost:5185`. On startup, EF Core applies
-migrations to the SQLite database configured in `appsettings.json`. A fresh
-checkout starts with an empty database; local database files are not included
-in Git.
+The API listens at `http://localhost:5185` (`http` profile, Development). On startup, EF Core
+applies migrations to the SQL Server database `Day11OptimizationDb` on `localhost,1433`. The
+connection string comes from user-secrets (`ConnectionStrings:DefaultConnection`), and
+`Database:RequiredName` in `appsettings.json` must name the same database. The database lives on
+the SQL Server container, not in the repository, so no database file is committed.
+
+For the load-test instance, run `dotnet run --launch-profile profiling` (the default Debug
+configuration; the recorded Piece 2 measurements were taken this way). It listens on
+`http://localhost:5186` (Profiling environment).
+
+The full setup, the seed and verify scripts, the SSMS query, the k6 command and the results are in
+[EXERCISE.md](../EXERCISE.md) (section 10, *Complete execution guide*).
 
 ## Dependency injection
 
@@ -32,16 +40,19 @@ the time to the collection. A test can supply a fake clock with a fixed time.
 
 ## Run tests
 
-The authorization tests are in `../QuotesApi.Tests`. They start the API in memory
-with their own signing key and a temporary SQLite file, so they need no
-user-secrets:
+Piece 2 has no test project. The `QuotesApi` folder contains no `*.Tests` project, so this piece
+has no automated tests to run. Its behaviour is checked in three ways instead:
 
-```powershell
-cd ..\QuotesApi.Tests
-dotnet test
-```
+- **The API:** call `GET /api/authors/slow?authorCount=50` and check for status 200 and a response
+  with `requestedAuthors` 50 and 50 authors. Values outside 1–100 should return 400. The steps are in
+  [EXERCISE.md](../EXERCISE.md).
+- **The SQL Server profiling scripts:** `database/02-verify-seed.sql` checks the seed data, and
+  `database/03-profile-queries.sql` reads the table size, execution plans and logical reads.
+- **The k6 load test:** `load-tests/authors-with-quotes.js` checks that every response is 200 with
+  `requestedAuthors` 50, while it measures latency.
 
-The domain tests for collections are in `Day2\piece3\Tests.Domain`.
+The domain tests for collections are in `Day2\piece3\Tests.Domain`. They belong to Day 2 and are not
+part of Piece 2.
 
 ## Cancellation
 
@@ -129,6 +140,7 @@ The signing key and the first user are never committed. Store them in
 user-secrets from this directory. The key must be at least 32 bytes.
 
 ```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<SQL Server connection string naming Day11OptimizationDb>"
 dotnet user-secrets set "Jwt:SigningKey" "<a random string of at least 32 characters>"
 dotnet user-secrets set "Seed:Email" "you@example.com"
 dotnet user-secrets set "Seed:Password" "choose-your-own-password"
