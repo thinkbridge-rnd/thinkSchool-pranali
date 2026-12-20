@@ -1,20 +1,9 @@
-# Why a rich `Quote`?
+# Why a Rich Domain Model?
 
-**What did the rich model buy me that the anemic one didn't?**
+In the anemic model, the Quote class mainly stored data.The validation rules were handled outside the entity.This meant developers had to remember to validate data before saving it.
 
-- Before: `Quote` was just public properties. Anyone could write `new Quote { Author = "" }`.
-- Before: Anyone could change `Text` after the quote was saved.
-- Before: The length rules lived only in the POST endpoint. Other code could skip them.
-- Before: Delete removed the row forever.
-- After: `Quote` has a private constructor and private setters.
-- After: The only way to make a quote is `Quote.Create(author, text)`.
-- After: `Create` checks author 1-200 and text 1-1000. It returns the quote or an error. It does not throw.
-- After: `Text` cannot change after creation. Nothing in the public API can change it.
-- After: `SoftDelete()` only sets `IsDeleted`. The row stays in the database. The API shows 404.
+With the rich model, the Quote entity takes responsibility for its own rules. I introduced a private constructor and private setters to control object creation. The `Quote.Create()` method validates the author and quote text before creating an object. It also trims unnecessary spaces and returns all validation errors together.
 
-**Bug scenario**
+For example, imagine an import job creating a quote with an empty author. In the anemic model, it could save invalid data if validation was forgotten. In the rich model, it must use `Quote.Create()`, which rejects the invalid author.
 
-- Imagine a future import job that does `new Quote { Author = "", Text = "Hi" }` and saves it.
-- The anemic version accepts it. Only the POST endpoint checked the input.
-- A quote with no author gets into the database and appears in the list.
-- The rich version catches it. That code does not compile, and `Create` returns an error for an empty author.
+I also added text immutability and a `SoftDelete()` method. This keeps important business rules inside the entity. Overall, the rich model makes the code safer and reduces the chances of invalid data entering the database.
