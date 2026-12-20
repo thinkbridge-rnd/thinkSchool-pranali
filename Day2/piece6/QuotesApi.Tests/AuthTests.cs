@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -11,7 +12,10 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using QuotesApi.Data;
+using QuotesApi.Models;
+using QuotesApi.Repositories;
 using QuotesApi.Services;
 using Xunit;
 
@@ -29,6 +33,9 @@ public class AuthTests : IAsyncLifetime
     // Tokens are issued with this clock; JWT validation still uses the real time.
     private readonly FakeClock _clock = new(DateTimeOffset.UtcNow);
 
+    // Collects the API's log entries so a test can check the security event.
+    private readonly LogCollector _logs = new();
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
@@ -45,6 +52,7 @@ public class AuthTests : IAsyncLifetime
                     ["Seed:Email"] = Email,
                     ["Seed:Password"] = Password
                 }));
+            builder.ConfigureLogging(logging => logging.AddProvider(_logs));
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<QuotesDbContext>();
@@ -173,12 +181,68 @@ public class AuthTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, reuse.StatusCode);
         // The second token was valid until the reuse; now its whole family is revoked.
         Assert.Equal(HttpStatusCode.Unauthorized, afterReuse.StatusCode);
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
-        var stored = await db.RefreshTokens.ToListAsync();
+        var stored = await ReadStoredTokensAsync();
         Assert.Equal(2, stored.Count);
         Assert.Single(stored.Select(t => t.FamilyId).Distinct());
         Assert.All(stored, t => Assert.NotNull(t.RevokedAt));
+
+        // Exactly one security event, for the reuse, without either raw token.
+        var securityEvent = Assert.Single(_logs.Entries, e => e.EventId.Id == 4001);
+        Assert.Equal("RefreshTokenReuseDetected", securityEvent.EventId.Name);
+        Assert.Equal(LogLevel.Warning, securityEvent.Level);
+        Assert.StartsWith("SECURITY:", securityEvent.Message);
+        Assert.DoesNotContain(first.Refresh, securityEvent.Message);
+        Assert.DoesNotContain(second.Refresh, securityEvent.Message);
+    }
+
+    [Fact]
+    public async Task LogoutWithRotatedTokenRevokesWholeFamily()
+    {
+        var first = await LoginAsync();
+        var second = await ReadTokensAsync(await RefreshAsync(first.Refresh));
+
+        // Log out with the older, already-rotated token.
+        var logout = await _client.PostAsJsonAsync(
+            "/api/auth/logout", new { refresh_token = first.Refresh });
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        // Checked before refreshing again, so the logout alone revoked the newer token.
+        var stored = await ReadStoredTokensAsync();
+        Assert.Equal(2, stored.Count);
+        Assert.Single(stored.Select(t => t.FamilyId).Distinct());
+        Assert.All(stored, t => Assert.NotNull(t.RevokedAt));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(second.Refresh)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ConcurrentRotationOfSameTokenSucceedsOnlyOnce()
+    {
+        var tokens = await LoginAsync();
+        var hash = TokenHasher.Hash(tokens.Refresh);
+
+        // Two requests, each with its own DbContext, both read the token while it is active.
+        using var scopeA = _factory.Services.CreateScope();
+        using var scopeB = _factory.Services.CreateScope();
+        var repositoryA = scopeA.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
+        var repositoryB = scopeB.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
+        var tokenA = await repositoryA.GetByHashAsync(hash, CancellationToken.None);
+        var tokenB = await repositoryB.GetByHashAsync(hash, CancellationToken.None);
+        Assert.Null(tokenA!.RevokedAt);
+        Assert.Null(tokenB!.RevokedAt);
+
+        var now = _clock.UtcNow;
+        var firstRotation = await repositoryA.RotateAsync(
+            tokenA, Replacement(tokenA, "replacement-a", now), now, CancellationToken.None);
+        var secondRotation = await repositoryB.RotateAsync(
+            tokenB, Replacement(tokenB, "replacement-b", now), now, CancellationToken.None);
+
+        Assert.True(firstRotation);
+        Assert.False(secondRotation);
+        var stored = await ReadStoredTokensAsync();
+        Assert.Equal(2, stored.Count);
+        var original = Assert.Single(stored, t => t.TokenHash == hash);
+        Assert.Equal(TokenHasher.Hash("replacement-a"), original.ReplacedByToken);
+        Assert.DoesNotContain(stored, t => t.TokenHash == TokenHasher.Hash("replacement-b"));
     }
 
     [Fact]
@@ -236,8 +300,50 @@ public class AuthTests : IAsyncLifetime
         return _client.SendAsync(request);
     }
 
+    private async Task<List<RefreshToken>> ReadStoredTokensAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
+        return await db.RefreshTokens.ToListAsync();
+    }
+
+    private static RefreshToken Replacement(
+        RefreshToken current, string rawToken, DateTimeOffset now) => new()
+    {
+        UserId = current.UserId,
+        FamilyId = current.FamilyId,
+        TokenHash = TokenHasher.Hash(rawToken),
+        CreatedAt = now,
+        ExpiresAt = now.AddDays(7)
+    };
+
     private sealed class FakeClock(DateTimeOffset utcNow) : IClock
     {
         public DateTimeOffset UtcNow { get; set; } = utcNow;
+    }
+
+    private sealed record LogEntry(LogLevel Level, EventId EventId, string Message);
+
+    private sealed class LogCollector : ILoggerProvider
+    {
+        public ConcurrentQueue<LogEntry> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Collector(Entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Collector(ConcurrentQueue<LogEntry> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state,
+                Exception? exception, Func<TState, Exception?, string> formatter) =>
+                entries.Enqueue(new LogEntry(logLevel, eventId, formatter(state, exception)));
+        }
     }
 }
