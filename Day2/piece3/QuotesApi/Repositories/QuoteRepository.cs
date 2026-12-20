@@ -22,6 +22,11 @@ public class QuoteRepository(
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<int> CountAsync(CancellationToken cancellationToken)
+    {
+        return await db.Quotes.CountAsync(cancellationToken);
+    }
+
     public async Task<Quote?> GetByIdAsync(
         int id, CancellationToken cancellationToken)
     {
