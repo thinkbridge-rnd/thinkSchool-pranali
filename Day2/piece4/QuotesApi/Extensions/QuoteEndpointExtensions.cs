@@ -31,7 +31,10 @@ public static class QuoteEndpointExtensions
             var quotes = await repository.GetQuotesAsync(
                 page, size, cancellationToken);
 
-            return Results.Ok(quotes);
+            var totalCount = await repository.CountAsync(cancellationToken);
+
+            return Results.Ok(new PagedResponse<Quote>(
+                quotes, page, size, totalCount));
         });
 
         // POST: /api/quotes
