@@ -15,6 +15,9 @@ migrations to the SQLite database configured in `appsettings.json`. A fresh
 checkout starts with an empty database; local database files are not included
 in Git.
 
+Complete the one-time [setup](#setup-one-time-in-development) first: the API
+refuses to start without a signing key (`Jwt:Key`).
+
 ## Dependency injection
 
 - `ICollectionService` is transient: each resolution creates a new service.
@@ -27,9 +30,22 @@ the time to the collection. A test can supply a fake clock with a fixed time.
 
 ## Run tests
 
-Piece 6 has no automated test project. The authentication behavior is checked
-manually with the `curl` commands in the Authentication section below. The
-domain tests for collections are in `Day2\piece3\Tests.Domain`.
+From this directory:
+
+```powershell
+cd ..\Tests.Domain
+dotnet test
+
+cd ..\QuotesApi.Tests
+dotnet test
+```
+
+`Tests.Domain` (36 tests) checks the Quote and Collection rules without the
+API or a database. `QuotesApi.Tests` (25 tests) includes `AuthTests`, which
+checks login, protected endpoints, expired tokens, refresh rotation, reuse
+detection and logout through real HTTP requests. The tests use a test-only
+signing key, not user-secrets. The recorded manual demonstrations are in the
+[Piece 6 README](../README.md#manual-http-verification-powershell).
 
 ## Cancellation
 
@@ -45,10 +61,11 @@ application shutdown token.
 | POST | `/api/auth/login` | open | Log in: `{"email":"you@example.com","password":"..."}` |
 | POST | `/api/auth/refresh` | open | Swap a refresh token for a new pair: `{"refresh_token":"..."}` |
 | POST | `/api/auth/logout` | open | Revoke a refresh token: `{"refresh_token":"..."}` |
-| GET | `/api/quotes?page=1&size=10` | open | List quotes |
+| GET | `/api/quotes?page=1&size=10` | open | List quotes: `{"items":[...],"page":1,"size":10,"totalCount":...}` |
 | GET | `/api/quotes/{id}` | open | Get a quote |
-| POST | `/api/quotes` | **bearer token** | Create a quote: `{"author":"Test Author","text":"A test quote"}` |
-| DELETE | `/api/quotes/{id}` | **bearer token** | Delete a quote |
+| POST | `/api/quotes` | **bearer token** | Create a quote through `Quote.Create` (`201 Created`): `{"author":"Test Author","text":"A test quote"}` |
+| DELETE | `/api/quotes/{id}` | **bearer token** | Soft-delete a quote (sets `IsDeleted`; the row is kept) |
+| GET | `/api/collections/{id}` | open | Get a collection with its items |
 | POST | `/api/collections` | open | Create a collection: `{"name":"My Favorites","ownerId":1}` |
 | POST | `/api/collections/{id}/items` | open | Add an existing quote: `{"quoteId":1}` |
 | DELETE | `/api/collections/{id}/items/{quoteId}` | open | Remove a quote from a collection without deleting the quote |
@@ -56,7 +73,7 @@ application shutdown token.
 Use the IDs returned by the API in subsequent requests. A collection name must
 contain 3 to 80 characters; a collection can hold up to 50 distinct quotes.
 
-Deleting a quote through the quote endpoint does not update existing
+Soft-deleting a quote through the quote endpoint does not update existing
 collections, so a collection may retain an ID for a deleted quote. `OwnerId`
 is stored as data and is not tied to the logged-in user; only quote `POST` and
 `DELETE` require a token.
@@ -96,6 +113,9 @@ start it from this directory so `appsettings.json` is found.
 
 JSON is piped in through standard input because PowerShell mangles quotes
 passed to `curl.exe`. Start the API first with `dotnet run --launch-profile http`.
+These are examples, not recorded evidence; the demonstrations that were
+actually run, with their responses, are in the
+[Piece 6 README](../README.md#manual-http-verification-powershell).
 
 ```powershell
 $base = "http://localhost:5183"
@@ -123,9 +143,10 @@ $next = (@{ refresh_token = $tokens.refresh_token } | ConvertTo-Json) | curl.exe
 
 An expired access token returns `401` with
 `WWW-Authenticate: Bearer error="invalid_token", error_description="The token expired at '...'"`.
-To test it without waiting 15 minutes, start the API with the environment
-variable `Jwt__AccessTokenMinutes=1`, log in, wait about a minute, and call a
-protected endpoint with that token.
+The recorded demonstration used the default 15-minute lifetime and waited for
+it to pass. To test it without waiting 15 minutes, start the API with the
+environment variable `Jwt__AccessTokenMinutes=1`, log in, wait about a minute,
+and call a protected endpoint with that token.
 
 ### How refresh tokens behave
 
