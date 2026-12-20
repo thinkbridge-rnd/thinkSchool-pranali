@@ -1,5 +1,9 @@
 # Day 2, Piece 6: JWT Authentication
 
+This folder also contains Day 2 Piece 7, refresh-token rotation and reuse
+detection, built on top of Piece 6; see
+[Piece 7](#piece-7-refresh-token-rotation-and-reuse-detection).
+
 ## Objective
 
 Protect the quote endpoints that change data with JSON Web Tokens (JWT):
@@ -10,7 +14,7 @@ Protect the quote endpoints that change data with JSON Web Tokens (JWT):
   token.
 - `GET /api/quotes` and `GET /api/quotes/{id}` stay public.
 - Refresh tokens rotate on every use. Reusing an old refresh token revokes its
-  whole token family. Logout revokes the refresh token.
+  whole token family. Logout revokes the refresh token's whole family.
 
 The rest of the API (rich `Quote` model, soft delete, collections, pagination,
 error handling, cancellation) comes from the earlier Day 2 pieces; see
@@ -359,6 +363,249 @@ The manual demonstrations confirmed, against the running API:
 Refresh, reuse detection and logout were not part of this manual run; they are
 covered by the automated `AuthTests` below.
 
+## Piece 7: Refresh token rotation and reuse detection
+
+Piece 7 is implemented in this same folder, on top of Piece 6. Refresh-token
+rotation, token families, reuse detection and family revocation already
+existed in Piece 6. Piece 7 closed two gaps, concurrent refreshes of the same
+token and logout with an older token, and added tests for them and for the
+security log entry. No new migration was needed.
+
+### How refresh tokens are stored
+
+[Models/RefreshToken.cs](QuotesApi/Models/RefreshToken.cs), table created by
+the `AddRefreshTokens` migration:
+
+| Column | Meaning |
+| --- | --- |
+| `TokenHash` | SHA-256 hash (hex) of the token, from `TokenHasher.Hash`. The raw token (64 random bytes) is never stored. Unique index |
+| `FamilyId` | Shared by every token that comes from one login. Indexed |
+| `ExpiresAt` | `CreatedAt` plus 7 days (`Jwt:RefreshTokenDays`) |
+| `RevokedAt` | Set when the token is rotated, logged out or revoked with its family |
+| `ReplacedByToken` | Hash of the token that replaced this one when it was rotated |
+
+### The refresh endpoint
+
+[Extensions/AuthEndpointExtensions.cs](QuotesApi/Extensions/AuthEndpointExtensions.cs#L52-L72),
+lines 52-72:
+
+```csharp
+// POST: /api/auth/refresh
+group.MapPost("/refresh", async (
+    RefreshTokenRequest request,
+    IAuthService authService,
+    CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.RefreshToken))
+        return Results.ValidationProblem(RefreshTokenRequired());
+
+    var tokens = await authService.RefreshAsync(
+        request.RefreshToken, cancellationToken);
+
+    if (tokens is null)
+    {
+        return Results.Problem(
+            title: "Invalid refresh token.",
+            statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return Results.Ok(ToResponse(tokens));
+});
+```
+
+The request body is `{"refresh_token":"<refresh token>"}`. A blank token gets
+`400`. An unknown, expired, revoked or reused token gets `401` with the title
+`Invalid refresh token.`. A valid token gets `200` with a new token pair, in
+the same format as login.
+
+### Rotation and reuse detection
+
+`AuthService.RefreshAsync`
+([Services/AuthService.cs](QuotesApi/Services/AuthService.cs#L50-L97), lines
+50-97):
+
+```csharp
+public async Task<TokenResult?> RefreshAsync(
+    string refreshToken, CancellationToken cancellationToken)
+{
+    var stored = await refreshTokens.GetByHashAsync(
+        TokenHasher.Hash(refreshToken), cancellationToken);
+
+    if (stored is null)
+    {
+        logger.LogWarning("Refresh attempted with an unknown token");
+        return null;
+    }
+
+    var now = clock.UtcNow;
+
+    if (stored.RevokedAt is not null)
+    {
+        // A token that was already replaced is being used again: treat it as leaked.
+        if (stored.ReplacedByToken is not null)
+            await RevokeFamilyAfterReuseAsync(stored, now, cancellationToken);
+
+        return null;
+    }
+
+    if (stored.ExpiresAt <= now)
+        return null;
+
+    var user = await users.GetByIdAsync(stored.UserId, cancellationToken);
+    if (user is null)
+        return null;
+
+    var result = tokens.CreateTokens(user);
+
+    var rotated = await refreshTokens.RotateAsync(
+        stored,
+        NewRefreshToken(user.Id, stored.FamilyId, result.RefreshToken, now),
+        now,
+        cancellationToken);
+
+    // Another request rotated this token first, so it is being used twice:
+    // the same policy as reusing a replaced token.
+    if (!rotated)
+    {
+        await RevokeFamilyAfterReuseAsync(stored, now, cancellationToken);
+        return null;
+    }
+
+    return result;
+}
+```
+
+1. The presented token is hashed and looked up; only the hash is compared.
+2. A token that was already **replaced** (`RevokedAt` and `ReplacedByToken`
+   set) is being reused, so it is treated as leaked: every active token in its
+   family is revoked and a security event is logged. The caller gets `401` and
+   must log in again.
+3. A token that is revoked but was never replaced (for example after logout),
+   or that has expired, gets `401` without a security event.
+4. Otherwise the token is rotated: it is revoked, the hash of its replacement
+   is recorded, and a new pair in the **same family** is returned.
+
+The security event is logged by `RevokeFamilyAfterReuseAsync` as a `Warning`
+with event ID `4001` (`RefreshTokenReuseDetected`). The message contains the
+user ID and family ID only, never a token:
+
+```
+SECURITY: replaced refresh token reused for user {UserId}, family {FamilyId}. The whole token family was revoked.
+```
+
+### Concurrent refresh protection
+
+In Piece 6, rotation read the token, checked that it was not revoked, and then
+saved the change with an unconditional update. Two requests that read the same
+token before either saved could therefore both rotate it and both get a new
+pair.
+
+`RefreshTokenRepository.RotateAsync`
+([Repositories/RefreshTokenRepository.cs](QuotesApi/Repositories/RefreshTokenRepository.cs#L24-L49),
+lines 24-49) now makes rotation conditional and atomic:
+
+```csharp
+public async Task<bool> RotateAsync(
+    RefreshToken current, RefreshToken replacement,
+    DateTimeOffset now, CancellationToken cancellationToken)
+{
+    await using var transaction =
+        await db.Database.BeginTransactionAsync(cancellationToken);
+
+    // Revokes the token only if no other request has revoked it first.
+    var revokedRows = await db.RefreshTokens
+        .Where(t => t.Id == current.Id && t.RevokedAt == null)
+        .ExecuteUpdateAsync(s => s
+            .SetProperty(t => t.RevokedAt, now)
+            .SetProperty(t => t.ReplacedByToken, replacement.TokenHash),
+            cancellationToken);
+
+    // Another request already rotated or revoked it; disposing the
+    // transaction without committing rolls it back.
+    if (revokedRows == 0)
+        return false;
+
+    db.RefreshTokens.Add(replacement);
+    await db.SaveChangesAsync(cancellationToken);
+
+    await transaction.CommitAsync(cancellationToken);
+    return true;
+}
+```
+
+- The update only matches the row while `RevokedAt` is still empty, so only
+  one request can revoke the token. The database decides, not the earlier
+  read.
+- If no row was updated, another request won: nothing is saved and
+  `RotateAsync` returns `false`.
+- The replacement token is inserted only after the update succeeded, and both
+  are committed together in one transaction.
+- `AuthService.RefreshAsync` treats a lost rotation like any other reuse of a
+  rotated token: the family is revoked, event `4001` is logged, and the caller
+  gets `401`.
+
+This is a query condition, not a model change, so the model snapshot and the
+schema are unchanged and no migration was needed.
+
+### Logout revokes the whole family
+
+`AuthService.LogoutAsync`
+([Services/AuthService.cs](QuotesApi/Services/AuthService.cs#L99-L113), lines
+99-113):
+
+```csharp
+public async Task LogoutAsync(
+    string refreshToken, CancellationToken cancellationToken)
+{
+    var stored = await refreshTokens.GetByHashAsync(
+        TokenHasher.Hash(refreshToken), cancellationToken);
+
+    if (stored is null)
+        return;
+
+    // Revoking the whole family also ends any newer token rotated from this one.
+    await refreshTokens.RevokeFamilyAsync(
+        stored.FamilyId, clock.UtcNow, cancellationToken);
+
+    logger.LogInformation("User {UserId} logged out", stored.UserId);
+}
+```
+
+In Piece 6, logout revoked only the presented token and ignored a token that
+was already revoked. Logging out with an older, already-rotated token
+therefore left the newer token active. Now any known token revokes every
+active token in its family:
+
+- logging out with the current token still ends the session, as before;
+- logging out with an older rotated token also revokes the newer token;
+- `POST /api/auth/logout` still returns `204 No Content`, also for an unknown
+  token, so it reveals nothing.
+
+The single-token `RevokeAsync` repository method had no other callers, so it
+was removed.
+
+### Piece 7 tests
+
+All three are in [AuthTests](QuotesApi.Tests/AuthTests.cs):
+
+| Test | New or extended | Checks |
+| --- | --- | --- |
+| `ReusingRotatedRefreshTokenIsRejectedAndRevokesWholeFamily` | Extended | Log in (t1), refresh t1 to get t2, replay t1: `401`, refresh t2: `401`; the database holds 2 tokens in 1 family, all revoked. **Added:** exactly one log entry with event ID `4001` (`RefreshTokenReuseDetected`), level `Warning`, starting with `SECURITY:`, and containing neither raw token |
+| `LogoutWithRotatedTokenRevokesWholeFamily` | New | Log in (t1), refresh t1 to get t2, log out with t1: `204`. Before any further request, both tokens are revoked in the database. Refreshing t2 then returns `401` |
+| `ConcurrentRotationOfSameTokenSucceedsOnlyOnce` | New | Two separate `DbContext` scopes load the same active token. The first `RotateAsync` returns `true`, the second `false`. The database holds only the original token and the first replacement, and the original points to that replacement |
+
+The test log collector is a small `ILoggerProvider` inside `AuthTests` that
+records each entry's level, event ID and message.
+
+The concurrency test is deterministic: it reproduces the race (both requests
+have read the token while it was active) without sending parallel HTTP
+requests, which would be unreliable on the tests' shared in-memory SQLite
+connection. It tests `RotateAsync` directly. The service's handling of a lost
+rotation (`RevokeFamilyAfterReuseAsync`) is the same code path that the reuse
+test checks.
+
+No manual HTTP tests were run for Piece 7.
+
 ## Tests
 
 Run each project from `Day2\piece6`:
@@ -371,11 +618,11 @@ cd ..\QuotesApi.Tests
 dotnet test
 ```
 
-### QuotesApi.Tests (25 tests)
+### QuotesApi.Tests (27 tests)
 
 | Test class | Tests | Checks |
 | --- | --- | --- |
-| `AuthTests` | 11 | Login, protected endpoints, expired tokens, refresh, reuse detection and logout (below) |
+| `AuthTests` | 13 | Login, protected endpoints, expired tokens, refresh, reuse detection, concurrent rotation and logout (below) |
 | `SoftDeleteQueryFilterTests` | 1 | The global query filter hides soft-deleted quotes |
 | `QuoteListAndErrorTests` | 2 | Paging with `CountAsync`; a bad request becomes `400` |
 | `CollectionImprovementTests` | 2 | An invalid owner saves nothing; reading a collection back |
@@ -398,7 +645,9 @@ validation still uses the real time.
 | `ValidTokenCanCreateAndDeleteWhileReadsStayPublic` | With a token, `POST` returns `201` and `DELETE` `204`; both `GET` routes return `200` without a token |
 | `ExpiredAccessTokenReturns401WithInvalidTokenHeader` | A token issued 20 minutes ago returns `401` with `error="invalid_token"` and "expired" |
 | `RefreshReturnsNewWorkingTokenPair` | Refresh returns a different refresh token and a working access token |
-| `ReusingRotatedRefreshTokenIsRejectedAndRevokesWholeFamily` | Reusing the old refresh token returns `401`, the new one is then rejected too, and both are revoked in the database |
+| `ReusingRotatedRefreshTokenIsRejectedAndRevokesWholeFamily` | Reusing the old refresh token returns `401`, the new one is then rejected too, both are revoked in the database, and one `SECURITY` event `4001` is logged without the token |
+| `LogoutWithRotatedTokenRevokesWholeFamily` | Logout with an older, rotated token returns `204` and revokes the newer token too |
+| `ConcurrentRotationOfSameTokenSucceedsOnlyOnce` | Of two rotations of the same token, only the first succeeds; one replacement is saved |
 | `LogoutRevokesRefreshToken` | Logout returns `204`, and the refresh token no longer works |
 | `RefreshTokenWorksUntilItsSevenDaysAreUp` | Works one second before 7 days; rejected at 7 days |
 
@@ -414,14 +663,18 @@ validation still uses the real time.
 | Project | Total | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- |
 | Tests.Domain | 36 | 36 | 0 | 0 |
-| QuotesApi.Tests | 25 | 25 | 0 | 0 |
+| QuotesApi.Tests | 27 | 27 | 0 | 0 |
 
-`QuotesApi.Tests` also passes with no user-secrets available.
+These results are from the Piece 7 verification run on 20 December 2026.
+`QuotesApi.Tests` also passed with no user-secrets available. In the same run,
+all three projects built with 0 warnings and 0 errors,
+`dotnet ef migrations has-pending-model-changes` reported "No changes have been
+made to the model since the last migration.", and the vulnerability audit
+reported no vulnerable packages in any project.
 
 ## Known limits
 
 See [Known limits](QuotesApi/README.md#known-limits) in the API README: there
 is no register endpoint, an access token stays valid until it expires even
-after logout, two simultaneous refreshes with the same token could both
-succeed, expired refresh-token rows are not cleaned up, and the collection
+after logout, expired refresh-token rows are not cleaned up, and the collection
 endpoints are still open.

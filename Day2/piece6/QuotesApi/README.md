@@ -41,9 +41,9 @@ dotnet test
 ```
 
 `Tests.Domain` (36 tests) checks the Quote and Collection rules without the
-API or a database. `QuotesApi.Tests` (25 tests) includes `AuthTests`, which
+API or a database. `QuotesApi.Tests` (27 tests) includes `AuthTests`, which
 checks login, protected endpoints, expired tokens, refresh rotation, reuse
-detection and logout through real HTTP requests. The tests use a test-only
+detection and its security log entry, concurrent rotation and logout. The tests use a test-only
 signing key, not user-secrets. The recorded manual demonstrations are in the
 [Piece 6 README](../README.md#manual-http-verification-powershell).
 
@@ -155,17 +155,23 @@ and call a protected endpoint with that token.
   hash of its replacement (`ReplacedByToken`), and returns a new pair in the
   same family.
 - If a token that was already replaced is presented again, it is treated as
-  leaked: every token in that family is revoked, a `SECURITY` warning is logged
-  (user and family ID only, never the token), and the caller must log in again.
-- Logout revokes the presented refresh token. A logged-out token that is reused
-  is rejected but is not treated as a leak.
+  leaked: every token in that family is revoked, a `SECURITY` warning with
+  event ID 4001 is logged (user and family ID only, never the token), and the
+  caller must log in again.
+- Two requests that refresh the same token at the same time cannot both
+  succeed. Rotation revokes the token with a conditional update inside a
+  transaction, and the new token is saved only if that update changed the row.
+  The losing request is treated as reuse: the family is revoked and it gets
+  `401`.
+- Logout revokes every token in the presented token's family, so logging out
+  with an older, already-rotated token also ends the newer token. Logout always
+  returns `204`, also for an unknown token. Presenting the last token after
+  logout is rejected but is not treated as a leak.
 
 ### Known limits
 
 - There is no register endpoint; the first user comes from the startup seed.
 - An access token stays valid until it expires (up to 15 minutes), even after
   logout, because it is not stored.
-- Two refresh requests with the same token at exactly the same moment could both
-  succeed; closing that needs a database transaction or concurrency token.
 - Expired refresh-token rows are not cleaned up.
 - Collection endpoints are intentionally still open.
