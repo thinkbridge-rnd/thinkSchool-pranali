@@ -22,6 +22,11 @@ public class QuoteRepository(
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<int> CountAsync(CancellationToken cancellationToken)
+    {
+        return await db.Quotes.CountAsync(cancellationToken);
+    }
+
     public async Task<Quote?> GetByIdAsync(
         int id, CancellationToken cancellationToken)
     {
@@ -62,12 +67,12 @@ public class QuoteRepository(
             return false;
         }
 
-        db.Quotes.Remove(quote);
+        quote.SoftDelete();
 
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
-            "Quote with ID {QuoteId} deleted successfully", id);
+            "Quote with ID {QuoteId} soft-deleted successfully", id);
 
         return true;
     }

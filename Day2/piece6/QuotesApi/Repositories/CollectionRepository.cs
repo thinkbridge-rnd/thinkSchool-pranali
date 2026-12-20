@@ -21,7 +21,7 @@ public class CollectionRepository(
     public async Task<Collection> AddAsync(
         Collection collection, CancellationToken cancellationToken)
     {
-        await db.Collections.AddAsync(collection, cancellationToken);
+        db.Collections.Add(collection);
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Created collection with ID {CollectionId}", collection.Id);
