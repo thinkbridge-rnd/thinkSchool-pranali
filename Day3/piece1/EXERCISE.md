@@ -77,6 +77,10 @@ public static string SelectScheme(HttpContext context)
 
         var issuer = TokenReader.ReadJsonWebToken(token).Issuer;
 
+        // A token with "iss": null has no issuer to match; InternalJwt rejects it with a 401.
+        if (string.IsNullOrEmpty(issuer))
+            return Internal;
+
         return EntraIssuerPrefixes.Any(prefix =>
             issuer.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             ? Entra
@@ -90,11 +94,11 @@ public static string SelectScheme(HttpContext context)
 }
 ```
 
-`EntraIssuerPrefixes` holds `https://login.microsoftonline.com/` and `https://sts.windows.net/`. The selector only reads the token; the scheme it picks still checks the signature, audience and expiry.
+`EntraIssuerPrefixes` holds `https://login.microsoftonline.com/` and `https://sts.windows.net/`. The selector only reads the token; the scheme it picks still checks the signature, audience and expiry. A token with no `iss` claim, or with `"iss": null`, goes to `InternalJwt`, which rejects it with a 401.
 
 ## curl with an Entra-issued token
 
-Run on 2026-12-09 on my machine, against a temporary SQLite database. The token came from my own app registration:
+Run on 2026-12-09 on my machine, against a temporary SQLite database. The token came from my own app registration. This run was not repeated on 2026-12-21: it needs a fresh token from `az`, and the Entra branch of `SelectScheme` is unchanged. The result below is from 2026-12-09, before the Day 2 baseline was restored.
 
 ```powershell
 $az = "C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin\az.cmd"
@@ -141,7 +145,29 @@ The `aud` claim is the bare client ID, not the `api://` form. My first attempt u
 | Token for another app (Microsoft Graph) | `401` |
 | My own internal JWT | `201 Created` (still works) |
 
+### Re-check on 2026-12-21 (restored Day 2 baseline and null-`iss` fix)
+
+Run against a fresh scratch SQLite database on port 5190, with a throwaway signing key and a placeholder seed user. Only status codes were recorded. The "Before the fix" column is the same request against the copy from before this change.
+
+| Request | Result now | Before the fix |
+| --- | --- | --- |
+| No token | `401` | `401` |
+| Garbage token `abc.def` | `401` | `401` |
+| Unsigned token (`alg: none`), no `iss` | `401` | `401` |
+| HS256 token, no `iss`, bad signature | `401` | `401` |
+| RS256 token, no `iss`, bad signature | `401` | `401` |
+| HS256 token, `"iss": null`, bad signature | `401` | **`500`** |
+| HS256 token, `"iss"` is a number, bad signature | `401` | `401` |
+| HS256 token, `"iss"` is an array, bad signature | `401` | `401` |
+| RS256 token, Entra issuer, bad signature | `401` | not tested |
+| Internal JWT from `/api/auth/login` | `201` | `201` |
+
+The `500` came from a `NullReferenceException` in `SelectScheme`, which the exception middleware reported as unexpected. The Entra-issuer row returns `401`, but the server log has no JWT-handler messages, so this check does not show which handler rejected the token. Microsoft's OpenID metadata URL returned `200` from the same machine during this check.
+
+Not re-run on 2026-12-21: the tampered real Entra token and the Microsoft Graph token. Their results above are from 2026-12-09.
+
 ## What is not proven
 
 - The Graph token was rejected with `The signature is invalid`, not with an audience error, so that run does not isolate the audience check by itself. The earlier `The audience ... is invalid` response is the evidence that the audience check runs.
 - Everything ran locally. Nothing is deployed, and no SPA obtained a token through a browser login.
+- The 2026-12-21 re-check does not show that a real Entra token still works. That needs a fresh token from `az`, which was not generated in this phase.

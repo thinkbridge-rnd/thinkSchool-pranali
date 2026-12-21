@@ -13,6 +13,9 @@ public class CollectionService(
 {
     private const int SqlitePrimaryKeyConstraint = 1555;
 
+    public Task<Collection?> GetAsync(int collectionId, CancellationToken cancellationToken) =>
+        collections.GetByIdAsync(collectionId, cancellationToken);
+
     public async Task<CollectionResult> CreateAsync(
         string? name, int ownerId, CancellationToken cancellationToken)
     {
@@ -27,6 +30,11 @@ public class CollectionService(
         try
         {
             collection = new Collection(name, ownerId);
+        }
+        catch (ArgumentException exception) when (exception.ParamName == "ownerId")
+        {
+            return CollectionResult.Failure(
+                CollectionError.InvalidOwnerId, "Owner ID must be positive.");
         }
         catch (ArgumentException)
         {
