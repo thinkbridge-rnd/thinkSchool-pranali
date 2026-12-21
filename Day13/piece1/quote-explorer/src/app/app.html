@@ -1,0 +1,45 @@
+<main class="page">
+  <h1>Quote Explorer</h1>
+
+  @switch (status()) {
+    @case ('loading') {
+      <p class="message">Loading quotes…</p>
+    }
+    @case ('error') {
+      <p class="message error">Could not load quotes. Check that the API is running on port 5183.</p>
+    }
+    @case ('success') {
+      @if (quotes().length === 0) {
+        <p class="message">No quotes are available yet.</p>
+      } @else {
+        <div class="toolbar">
+          <label for="author">Author</label>
+          <select id="author" (change)="onAuthorChange($event)">
+            <option value="" [selected]="selectedAuthor() === null">All Authors</option>
+            @for (author of authors(); track author) {
+              <option [value]="author" [selected]="author === selectedAuthor()">{{ author }}</option>
+            }
+          </select>
+          <p class="count">Matching quotes: {{ filteredQuotes().length }}</p>
+        </div>
+
+        @if (quotes().length === 100) {
+          <p class="message">Showing up to 100 quotes.</p>
+        }
+
+        @if (filteredQuotes().length === 0) {
+          <p class="message">No quotes match this author.</p>
+        } @else {
+          <ul class="cards">
+            @for (quote of filteredQuotes(); track quote.id) {
+              <li class="card">
+                <p class="text">"{{ quote.text }}"</p>
+                <p class="author">— {{ quote.author }}</p>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  }
+</main>
