@@ -13,7 +13,7 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(Policies.CanEditQuotes, policy => policy
         .RequireAuthenticatedUser()
-        .RequireAssertion(context => Policies.HasWriteAccess(context.User)));
+        .RequireClaim(TokenService.ScopeClaimType, Policies.QuotesWriteScope));
 
     options.AddPolicy(Policies.CanDeleteOwnQuote, policy => policy
         .RequireAuthenticatedUser()

@@ -28,6 +28,12 @@ public class Collection
                 nameof(name));
         }
 
+        // OwnerId comes from the request body for now; later it should come from the login token.
+        if (ownerId <= 0)
+        {
+            throw new ArgumentException("Owner ID must be positive.", nameof(ownerId));
+        }
+
         Name = trimmedName;
         OwnerId = ownerId;
     }

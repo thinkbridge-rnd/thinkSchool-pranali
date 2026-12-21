@@ -39,6 +39,10 @@ public static class AuthSchemes
 
             var issuer = TokenReader.ReadJsonWebToken(token).Issuer;
 
+            // A token with "iss": null has no issuer to match; InternalJwt rejects it with a 401.
+            if (string.IsNullOrEmpty(issuer))
+                return Internal;
+
             return EntraIssuerPrefixes.Any(prefix =>
                 issuer.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 ? Entra

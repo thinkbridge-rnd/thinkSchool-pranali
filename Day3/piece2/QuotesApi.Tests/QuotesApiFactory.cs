@@ -1,7 +1,14 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using QuotesApi.Extensions;
+using QuotesApi.Services;
+using System.Text;
 
 namespace QuotesApi.Tests;
 
@@ -23,6 +30,28 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
         // not the default quotes.db. Without this, every test class shares one file and the
         // seed user collides when two classes start at the same time.
         builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_databasePath}");
+
+        // TEST-ONLY stand-in for the Entra signature check. The real EntraJwt scheme needs Microsoft's
+        // RSA keys from the tenant's metadata, which a test cannot download offline. This keeps the real
+        // Entra scheme, its issuer routing, its "scp" claim mapping and the policy, but checks an HMAC key
+        // instead of Microsoft's signature. Tokens made with it are NOT Microsoft-issued.
+        builder.ConfigureServices(services =>
+            services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
+                .PostConfigure<IOptions<EntraIdSettings>>((bearer, entra) =>
+                {
+                    bearer.Authority = null;
+                    bearer.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidIssuer = entra.Value.Authority,
+                        ValidateAudience = true,
+                        ValidAudiences = [entra.Value.Audience, entra.Value.ClientId],
+                        ValidateIssuerSigningKey = true,
+                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)),
+                        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                        ValidateLifetime = true
+                    };
+                }));
 
         builder.ConfigureAppConfiguration((_, config) =>
         {

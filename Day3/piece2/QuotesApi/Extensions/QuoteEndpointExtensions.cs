@@ -33,7 +33,10 @@ public static class QuoteEndpointExtensions
             var quotes = await repository.GetQuotesAsync(
                 page, size, cancellationToken);
 
-            return Results.Ok(quotes);
+            var totalCount = await repository.CountAsync(cancellationToken);
+
+            return Results.Ok(new PagedResponse<Quote>(
+                quotes, page, size, totalCount));
         });
 
         // POST: /api/quotes
@@ -43,39 +46,22 @@ public static class QuoteEndpointExtensions
             IQuoteRepository repository,
             CancellationToken cancellationToken) =>
         {
-            var errors = new Dictionary<string, string[]>();
-
-            if (string.IsNullOrWhiteSpace(request.Author) ||
-                request.Author.Length < 2 ||
-                request.Author.Length > 100)
-            {
-                errors["author"] = ["Author must contain 2–100 characters."];
-            }
-
-            if (string.IsNullOrWhiteSpace(request.Text) ||
-                request.Text.Length < 3 ||
-                request.Text.Length > 1000)
-            {
-                errors["text"] = ["Quote text must contain 3–1000 characters."];
-            }
-
-            if (errors.Count > 0)
-                return Results.ValidationProblem(errors);
-
             // The owner comes from the verified token, never from the request body.
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
                 return Results.Unauthorized();
 
-            var quote = new Quote
+            var result = Quote.Create(request.Author, request.Text, userId);
+
+            if (!result.IsSuccess)
             {
-                Author = request.Author.Trim(),
-                Text = request.Text.Trim(),
-                CreatedByUserId = userId
-            };
+                return Results.ValidationProblem(
+                    result.Errors.ToDictionary(
+                        e => e.Field, e => new[] { e.Message }));
+            }
 
             var created = await repository.AddAsync(
-                quote, cancellationToken);
+                result.Quote!, cancellationToken);
 
             return Results.Created(
                 $"/api/quotes/{created.Id}", created);
