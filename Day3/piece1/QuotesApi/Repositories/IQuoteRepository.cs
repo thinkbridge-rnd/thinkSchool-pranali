@@ -7,6 +7,8 @@ public interface IQuoteRepository
     Task<List<Quote>> GetQuotesAsync(
         int page, int size, CancellationToken cancellationToken);
 
+    Task<int> CountAsync(CancellationToken cancellationToken);
+
     Task<Quote?> GetByIdAsync(
         int id, CancellationToken cancellationToken);
 

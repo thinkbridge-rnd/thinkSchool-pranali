@@ -65,16 +65,7 @@ public class AuthService(
         {
             // A token that was already replaced is being used again: treat it as leaked.
             if (stored.ReplacedByToken is not null)
-            {
-                await refreshTokens.RevokeFamilyAsync(
-                    stored.FamilyId, now, cancellationToken);
-
-                logger.LogWarning(
-                    RefreshTokenReuseEvent,
-                    "SECURITY: replaced refresh token reused for user {UserId}, family {FamilyId}. " +
-                    "The whole token family was revoked.",
-                    stored.UserId, stored.FamilyId);
-            }
+                await RevokeFamilyAfterReuseAsync(stored, now, cancellationToken);
 
             return null;
         }
@@ -88,11 +79,19 @@ public class AuthService(
 
         var result = tokens.CreateTokens(user);
 
-        await refreshTokens.RotateAsync(
+        var rotated = await refreshTokens.RotateAsync(
             stored,
             NewRefreshToken(user.Id, stored.FamilyId, result.RefreshToken, now),
             now,
             cancellationToken);
+
+        // Another request rotated this token first, so it is being used twice:
+        // the same policy as reusing a replaced token.
+        if (!rotated)
+        {
+            await RevokeFamilyAfterReuseAsync(stored, now, cancellationToken);
+            return null;
+        }
 
         return result;
     }
@@ -103,12 +102,26 @@ public class AuthService(
         var stored = await refreshTokens.GetByHashAsync(
             TokenHasher.Hash(refreshToken), cancellationToken);
 
-        if (stored is null || stored.RevokedAt is not null)
+        if (stored is null)
             return;
 
-        await refreshTokens.RevokeAsync(stored, clock.UtcNow, cancellationToken);
+        // Revoking the whole family also ends any newer token rotated from this one.
+        await refreshTokens.RevokeFamilyAsync(
+            stored.FamilyId, clock.UtcNow, cancellationToken);
 
         logger.LogInformation("User {UserId} logged out", stored.UserId);
+    }
+
+    private async Task RevokeFamilyAfterReuseAsync(
+        RefreshToken stored, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await refreshTokens.RevokeFamilyAsync(stored.FamilyId, now, cancellationToken);
+
+        logger.LogWarning(
+            RefreshTokenReuseEvent,
+            "SECURITY: replaced refresh token reused for user {UserId}, family {FamilyId}. " +
+            "The whole token family was revoked.",
+            stored.UserId, stored.FamilyId);
     }
 
     private RefreshToken NewRefreshToken(
