@@ -60,15 +60,17 @@ public class AuthenticationTests(QuotesApiFactory factory) : IClassFixture<Quote
         Assert.Equal(HttpStatusCode.Unauthorized, afterReuse.StatusCode);
     }
 
-    // Microsoft tokens grant write access with scp: access_as_user instead of scope: quotes.write.
+    // This token is signed with the INTERNAL test key and has an internal issuer, so it goes to InternalJwt.
+    // InternalJwt does not translate "scp" into "scope", so the token has no write scope and gets 403.
+    // This is NOT a Microsoft Entra token. The Entra path is tested in EntraAuthorizationTests.
     [Fact]
-    public async Task Entra_style_token_with_access_as_user_can_create_a_quote()
+    public async Task Internal_signed_token_with_scp_access_as_user_is_not_translated_and_gets_403()
     {
         var client = ClientFor(TestTokens.CreateEntra("entra-user-1", "access_as_user"));
 
         var response = await client.PostAsJsonAsync("/api/quotes", NewQuote);
 
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     private static Task<HttpResponseMessage> Login(HttpClient client) =>

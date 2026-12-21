@@ -38,6 +38,31 @@ public static class TestTokens
         return Build(claims, DateTime.UtcNow.AddMinutes(5));
     }
 
+    // Entra-shaped: the issuer and audience are the configured Entra values, and the permission is in "scp".
+    // It is signed with the TEST key, so it is not a Microsoft-issued token. It only passes the test stand-in
+    // described in QuotesApiFactory.
+    public static string CreateEntraShaped(string userId, string scp, string issuer, string audience)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, userId),
+            new("scp", scp)
+        };
+
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(claims),
+            Issuer = issuer,
+            Audience = audience,
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(QuotesApiFactory.Key)),
+                SecurityAlgorithms.HmacSha256)
+        };
+
+        return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
     private static string Build(List<Claim> claims, DateTime expires)
     {
         var descriptor = new SecurityTokenDescriptor
