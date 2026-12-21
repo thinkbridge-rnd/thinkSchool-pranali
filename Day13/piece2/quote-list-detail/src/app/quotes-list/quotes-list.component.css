@@ -1,0 +1,72 @@
+/* Quote cards (each card is a button so it can be selected with the keyboard) */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 150px;
+  padding: 1.5rem;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: #16324f;
+  color: #e8f1f5;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 8px 20px rgba(22, 50, 79, 0.2);
+}
+
+.card.selected {
+  border-color: #e8f1f5;
+  box-shadow: 0 0 0 3px #16324f;
+}
+
+.card .text {
+  display: block;
+  margin: 0 0 1.5rem;
+  font-size: 1.1rem;
+  line-height: 1.7;
+  font-style: italic;
+}
+
+.card .author {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Loading, empty and error messages */
+.message {
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border-radius: 12px;
+  background: #16324f;
+  color: #e8f1f5;
+  line-height: 1.6;
+}
+
+.message.error {
+  border-left: 5px solid #e8f1f5;
+}
+
+/* Smaller screens */
+@media (max-width: 600px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}

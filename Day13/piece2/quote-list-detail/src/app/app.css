@@ -1,0 +1,46 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  box-sizing: border-box;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #16324f;
+  background: #e8f1f5;
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+}
+
+/* Page heading */
+h1 {
+  margin: 0 0 2rem;
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: -1px;
+  color: #16324f;
+}
+
+/* List and detail side by side */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+/* Smaller screens */
+@media (max-width: 600px) {
+  .page {
+    padding: 2rem 1rem;
+  }
+
+  h1 {
+    font-size: 2rem;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}

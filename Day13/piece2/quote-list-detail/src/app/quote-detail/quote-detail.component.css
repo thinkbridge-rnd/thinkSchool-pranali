@@ -1,0 +1,44 @@
+/* Loading, empty, not-found and error messages */
+.message {
+  margin: 0;
+  padding: 1.25rem;
+  border-radius: 12px;
+  background: #16324f;
+  color: #e8f1f5;
+  line-height: 1.6;
+}
+
+.message.error {
+  border-left: 5px solid #e8f1f5;
+}
+
+/* Selected quote */
+.detail {
+  padding: 1.5rem;
+  border-radius: 14px;
+  background: #16324f;
+  color: #e8f1f5;
+}
+
+.detail .text {
+  margin: 0 0 1.5rem;
+  font-size: 1.3rem;
+  line-height: 1.7;
+  font-style: italic;
+}
+
+.detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.detail dt {
+  font-weight: 600;
+}
+
+.detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,30 @@
+@switch (status()) {
+  @case ('loading') {
+    <p class="message">Loading quotes…</p>
+  }
+  @case ('error') {
+    <p class="message error">Could not load quotes. Check that the API is running on port 5183.</p>
+  }
+  @case ('success') {
+    @if (quotes().length === 0) {
+      <p class="message">No quotes are available yet.</p>
+    } @else {
+      <ul class="cards">
+        @for (quote of quotes(); track quote.id) {
+          <li>
+            <button
+              type="button"
+              class="card"
+              [class.selected]="quote.id === selectedId()"
+              [attr.aria-pressed]="quote.id === selectedId()"
+              (click)="quoteSelected.emit(quote.id)"
+            >
+              <span class="text">"{{ quote.text }}"</span>
+              <span class="author">— {{ quote.author }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  }
+}

@@ -1,0 +1,12 @@
+<main class="page">
+  <h1>Quote List and Detail</h1>
+
+  <div class="layout">
+    <app-quotes-list
+      [selectedId]="selectedId()"
+      (quoteSelected)="selectedId.set($event)"
+    />
+
+    <app-quote-detail [selectedId]="selectedId()" />
+  </div>
+</main>
