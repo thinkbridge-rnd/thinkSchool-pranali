@@ -103,8 +103,8 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AngularDev", policy => policy
         .WithOrigins("http://localhost:4200")
-        .WithMethods("GET")
-        .WithHeaders("Content-Type", "Accept"));
+        .WithMethods("GET", "POST")
+        .WithHeaders("Content-Type", "Accept", "Authorization"));
 });
 
 builder.Services.AddHealthChecks();
