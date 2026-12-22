@@ -4,6 +4,8 @@ namespace QuotesApi.Services;
 
 public interface ICollectionService
 {
+    Task<Collection?> GetAsync(int collectionId, CancellationToken cancellationToken);
+
     Task<CollectionResult> CreateAsync(
         string? name, int ownerId, CancellationToken cancellationToken);
 
@@ -17,6 +19,7 @@ public interface ICollectionService
 public enum CollectionError
 {
     InvalidName,
+    InvalidOwnerId,
     InvalidQuoteId,
     CollectionNotFound,
     QuoteNotFound,

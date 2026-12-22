@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using QuotesApi.Authorization;
 using QuotesApi.Data;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
@@ -94,6 +95,17 @@ public static class InfrastructureExtensions
                     ValidateIssuerSigningKey = true,
                     ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateLifetime = true
+                };
+
+                // Runs after Microsoft's token has been validated. Copies its "scp" values into
+                // standard "scope" claims, so Entra and internal tokens are checked the same way.
+                bearer.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = context =>
+                    {
+                        EntraClaimMapping.AddStandardScopeClaims(context.Principal!);
+                        return Task.CompletedTask;
+                    }
                 };
             });
         return services;

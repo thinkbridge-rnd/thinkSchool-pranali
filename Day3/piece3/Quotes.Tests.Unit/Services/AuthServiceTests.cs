@@ -85,6 +85,9 @@ public class AuthServiceTests
         users.GetByIdAsync(1, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<User?>(user));
         tokens.CreateTokens(user).Returns(new TokenResult("new-access", "new-refresh", 900));
+        // The atomic rotation reports whether this request won the race; true means it did.
+        refreshTokens.RotateAsync(active, Arg.Any<RefreshToken>(), Now, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(true));
         var service = CreateService(users, refreshTokens, tokens);
 
         // Act

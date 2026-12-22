@@ -1,6 +1,5 @@
 namespace QuotesApi.Models;
 
-// One validation failure, tied to the field that caused it.
 public sealed record DomainError(string Field, string Message);
 
 public sealed class QuoteCreateResult
@@ -17,50 +16,53 @@ public sealed class QuoteCreateResult
 
     public bool IsSuccess => Quote is not null;
 
-    public static QuoteCreateResult Success(Quote quote) => new(quote, []);
+    internal static QuoteCreateResult Success(Quote quote) => new(quote, []);
 
-    public static QuoteCreateResult Failure(IReadOnlyList<DomainError> errors) =>
+    internal static QuoteCreateResult Failure(IReadOnlyList<DomainError> errors) =>
         new(null, errors);
 }
 
 public class Quote
 {
-    public const int MinAuthorLength = 2;
-    public const int MaxAuthorLength = 100;
-    public const int MinTextLength = 3;
+    public const int MaxAuthorLength = 200;
     public const int MaxTextLength = 1000;
 
-    public int Id { get; set; }
+    // Used by EF Core only; new quotes must come from Create.
+    private Quote()
+    {
+    }
 
-    public string Author { get; set; } = string.Empty;
+    public int Id { get; private set; }
 
-    public string Text { get; set; } = string.Empty;
+    public string Author { get; private set; } = string.Empty;
+
+    public string Text { get; private set; } = string.Empty;
+
+    public bool IsDeleted { get; private set; }
 
     // The creator's user ID taken from the token; null for quotes created before ownership was tracked.
-    public string? CreatedByUserId { get; set; }
+    public string? CreatedByUserId { get; private set; }
 
-    // Trims author and text first, then checks the trimmed lengths, and stores only the trimmed values.
-    public static QuoteCreateResult Create(string? author, string? text)
+    public void SoftDelete() => IsDeleted = true;
+
+    public static QuoteCreateResult Create(
+        string? author, string? text, string? createdByUserId = null)
     {
+        var trimmedAuthor = author?.Trim() ?? string.Empty;
+        var trimmedText = text?.Trim() ?? string.Empty;
+
         var errors = new List<DomainError>();
 
-        var trimmedAuthor = (author ?? string.Empty).Trim();
-        var trimmedText = (text ?? string.Empty).Trim();
-
-        if (trimmedAuthor.Length < MinAuthorLength ||
-            trimmedAuthor.Length > MaxAuthorLength)
+        if (trimmedAuthor.Length is < 1 or > MaxAuthorLength)
         {
             errors.Add(new DomainError(
-                "author",
-                $"Author must contain {MinAuthorLength}–{MaxAuthorLength} characters."));
+                "author", $"Author must contain 1-{MaxAuthorLength} characters."));
         }
 
-        if (trimmedText.Length < MinTextLength ||
-            trimmedText.Length > MaxTextLength)
+        if (trimmedText.Length is < 1 or > MaxTextLength)
         {
             errors.Add(new DomainError(
-                "text",
-                $"Quote text must contain {MinTextLength}–{MaxTextLength} characters."));
+                "text", $"Quote text must contain 1-{MaxTextLength} characters."));
         }
 
         if (errors.Count > 0)
@@ -69,7 +71,8 @@ public class Quote
         return QuoteCreateResult.Success(new Quote
         {
             Author = trimmedAuthor,
-            Text = trimmedText
+            Text = trimmedText,
+            CreatedByUserId = createdByUserId
         });
     }
 }

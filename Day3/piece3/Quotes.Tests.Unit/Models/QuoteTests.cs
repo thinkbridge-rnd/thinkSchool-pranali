@@ -26,8 +26,7 @@ public class QuoteTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
-    [InlineData("a")]
-    public void Create_AuthorBlankOrTooShort_ReturnsAuthorError(string? author)
+    public void Create_AuthorBlank_ReturnsAuthorError(string? author)
     {
         // Arrange
         var text = "Valid text";
@@ -42,7 +41,7 @@ public class QuoteTests
     }
 
     [Theory]
-    [InlineData(101)]
+    [InlineData(201)]
     [InlineData(500)]
     public void Create_AuthorTooLong_ReturnsAuthorError(int length)
     {
@@ -79,8 +78,7 @@ public class QuoteTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    [InlineData("ab")]
-    public void Create_TextBlankOrTooShort_ReturnsTextError(string? text)
+    public void Create_TextBlank_ReturnsTextError(string? text)
     {
         // Arrange
         var author = "Bob";
@@ -111,7 +109,7 @@ public class QuoteTests
     }
 
     [Theory]
-    [InlineData(3)]
+    [InlineData(1)]
     [InlineData(1000)]
     public void Create_TextAtLimits_ReturnsSuccess(int length)
     {
@@ -127,10 +125,10 @@ public class QuoteTests
     }
 
     [Fact]
-    public void Create_AuthorTooShortAfterTrimming_ReturnsAuthorError()
+    public void Create_AuthorBlankAfterTrimming_ReturnsAuthorError()
     {
         // Arrange
-        var author = " a ";
+        var author = "   ";
         var text = "Valid text";
 
         // Act
@@ -143,11 +141,11 @@ public class QuoteTests
     }
 
     [Fact]
-    public void Create_TextTooShortAfterTrimming_ReturnsTextError()
+    public void Create_TextBlankAfterTrimming_ReturnsTextError()
     {
         // Arrange
         var author = "Valid Author";
-        var text = "  ab  ";
+        var text = "   ";
 
         // Act
         var result = Quote.Create(author, text);
@@ -179,8 +177,8 @@ public class QuoteTests
     public void Create_AuthorAndTextInvalid_ReturnsBothErrors()
     {
         // Arrange
-        var author = "a";
-        var text = "ab";
+        var author = " ";
+        var text = " ";
 
         // Act
         var result = Quote.Create(author, text);

@@ -33,7 +33,10 @@ public static class QuoteEndpointExtensions
             var quotes = await repository.GetQuotesAsync(
                 page, size, cancellationToken);
 
-            return Results.Ok(quotes);
+            var totalCount = await repository.CountAsync(cancellationToken);
+
+            return Results.Ok(new PagedResponse<Quote>(
+                quotes, page, size, totalCount));
         });
 
         // POST: /api/quotes
@@ -43,29 +46,22 @@ public static class QuoteEndpointExtensions
             IQuoteRepository repository,
             CancellationToken cancellationToken) =>
         {
-            var result = Quote.Create(request.Author, request.Text);
-
-            if (!result.IsSuccess)
-            {
-                var errors = result.Errors
-                    .GroupBy(error => error.Field)
-                    .ToDictionary(
-                        group => group.Key,
-                        group => group.Select(error => error.Message).ToArray());
-
-                return Results.ValidationProblem(errors);
-            }
-
             // The owner comes from the verified token, never from the request body.
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
                 return Results.Unauthorized();
 
-            var quote = result.Quote!;
-            quote.CreatedByUserId = userId;
+            var result = Quote.Create(request.Author, request.Text, userId);
+
+            if (!result.IsSuccess)
+            {
+                return Results.ValidationProblem(
+                    result.Errors.ToDictionary(
+                        e => e.Field, e => new[] { e.Message }));
+            }
 
             var created = await repository.AddAsync(
-                quote, cancellationToken);
+                result.Quote!, cancellationToken);
 
             return Results.Created(
                 $"/api/quotes/{created.Id}", created);

@@ -22,6 +22,8 @@ public class QuotesDbContext : DbContext
     {
         modelBuilder.Entity<Quote>(quote =>
         {
+            // Every Quote query skips soft-deleted rows, so no query can forget the check.
+            quote.HasQueryFilter(q => !q.IsDeleted);
             quote.Property(q => q.CreatedByUserId).HasMaxLength(128);
         });
         modelBuilder.Entity<RefreshToken>(token =>

@@ -7,32 +7,6 @@ namespace Quotes.Tests.Unit.Validators;
 public class CollectionValidatorTests
 {
     [Fact]
-    public void ValidateCreate_OwnerIdMissing_ReturnsOwnerIdError()
-    {
-        // Arrange
-        var request = new CreateCollectionRequest("Favourites", null);
-
-        // Act
-        var errors = CollectionValidator.ValidateCreate(request);
-
-        // Assert
-        errors.Should().ContainKey("ownerId");
-    }
-
-    [Fact]
-    public void ValidateCreate_OwnerIdPresent_ReturnsNoErrors()
-    {
-        // Arrange
-        var request = new CreateCollectionRequest("Favourites", 7);
-
-        // Act
-        var errors = CollectionValidator.ValidateCreate(request);
-
-        // Assert
-        errors.Should().BeEmpty();
-    }
-
-    [Fact]
     public void ValidateAddItem_QuoteIdMissing_ReturnsQuoteIdError()
     {
         // Arrange

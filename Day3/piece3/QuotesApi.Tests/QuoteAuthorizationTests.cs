@@ -118,7 +118,7 @@ public class QuoteAuthorizationTests(QuotesApiFactory factory) : IClassFixture<Q
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
 
-        var quote = new Quote { Author = "Seeded", Text = "Seeded for a test", CreatedByUserId = ownerId };
+        var quote = Quote.Create("Seeded", "Seeded for a test", ownerId).Quote!;
         db.Quotes.Add(quote);
         await db.SaveChangesAsync();
 
