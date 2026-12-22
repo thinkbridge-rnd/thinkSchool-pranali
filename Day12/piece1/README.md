@@ -130,55 +130,6 @@ Both rules run on the raw input. Values are trimmed only when the quote is saved
 
 `Quotes.Tests.Integration/QuotesCharacterizationTests.cs`.
 
-### Screenshots
-
-**API build result**
-
-![API build succeeded with 0 warnings and 0 errors](evidence/api-build-success.png)
-
-This screenshot shows the successful build of `QuotesApi` with no warnings and no errors.
-
-**Integration test result**
-
-![Integration tests: 21 passed, 0 failed, 0 skipped](evidence/integration-tests-passed.png)
-
-This screenshot shows all 21 integration tests passing, including the characterization tests for the POST and GET-by-ID behaviour.
-
-## 7. Project Structure
-
-Relevant folders and files only:
-
-```
-Day12/piece1/
-├── EXERCISE.md
-├── README.md
-├── QuotesApi/
-│   ├── Application/
-│   │   └── Quotes/
-│   │       ├── Commands/
-│   │       │   └── CreateQuote/
-│   │       │       ├── CreateQuoteCommand.cs
-│   │       │       └── CreateQuoteCommandHandler.cs
-│   │       └── Queries/
-│   │           └── GetQuoteDetails/
-│   │               ├── GetQuoteDetailsQuery.cs
-│   │               ├── GetQuoteDetailsQueryHandler.cs
-│   │               └── QuoteDetailsReadModel.cs
-│   ├── Extensions/
-│   │   └── QuoteEndpointExtensions.cs
-│   ├── Models/
-│   │   └── Quote.cs
-│   ├── Repositories/
-│   │   ├── IQuoteRepository.cs
-│   │   └── QuoteRepository.cs
-│   ├── Data/
-│   │   └── QuotesDbContext.cs
-│   └── Program.cs
-└── Quotes.Tests.Integration/
-    ├── QuotesEndpointTests.cs
-    └── QuotesCharacterizationTests.cs
-```
-
 ## 8. Key Learning
 
 This exercise demonstrates four things:
