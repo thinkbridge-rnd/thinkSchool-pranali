@@ -22,7 +22,7 @@ public class CollectionServiceTests
         collections.GetByIdAsync(1, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<Collection?>(collection));
         quotes.GetByIdAsync(5, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<Quote?>(new Quote { Id = 5, Author = "Bob", Text = "Hello" }));
+            .Returns(Task.FromResult<Quote?>(Quote.Create("Bob", "Hello").Quote!));
         var service = new CollectionService(
             collections, quotes, clock, NullLogger<CollectionService>.Instance);
 
