@@ -1,0 +1,36 @@
+@let current = state();
+
+@switch (current.status) {
+  @case ('no-selection') {
+    <p class="message">Select a quote in the list to see its details.</p>
+  }
+  @case ('loading') {
+    <p class="message">Loading quote…</p>
+  }
+  @case ('not-found') {
+    <p class="message">This quote could not be found. It may have been removed.</p>
+  }
+}
+
+@if (current.status === 'error') {
+  <p class="message error">{{ current.message }}</p>
+}
+
+@if (current.status === 'success') {
+  <article class="detail">
+    <p class="text">"{{ current.quote.text }}"</p>
+    <dl>
+      <dt>Author</dt>
+      <dd>{{ current.quote.author }}</dd>
+
+      <dt>Quote ID</dt>
+      <dd>{{ current.quote.id }}</dd>
+
+      <dt>Created</dt>
+      <dd>{{ current.quote.createdAt }}</dd>
+
+      <dt>Created by</dt>
+      <dd>{{ current.quote.createdByUserId ?? 'Not recorded' }}</dd>
+    </dl>
+  </article>
+}
