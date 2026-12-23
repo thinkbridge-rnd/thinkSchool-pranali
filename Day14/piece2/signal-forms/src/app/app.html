@@ -1,0 +1,22 @@
+<app-header />
+
+<main class="page">
+  <section class="create-section" aria-label="Create a quote">
+    <app-create-quote-form (quoteCreated)="onQuoteCreated($event)" />
+  </section>
+
+  <div class="content">
+    <section class="quotes-section" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recent quotes</h2>
+      <app-quotes-list
+        [selectedId]="selectedId()"
+        (quoteSelected)="selectedId.set($event)"
+      />
+    </section>
+
+    <aside class="detail-section" aria-labelledby="detail-heading">
+      <h2 id="detail-heading">Selected quote</h2>
+      <app-quote-detail [selectedId]="selectedId()" />
+    </aside>
+  </div>
+</main>

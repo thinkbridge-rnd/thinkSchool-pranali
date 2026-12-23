@@ -1,0 +1,54 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.page {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+  box-sizing: border-box;
+}
+
+/* The create form is centred and capped at about 700px, so it does not stretch across the page. */
+.create-section {
+  width: 100%;
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.create-section app-create-quote-form {
+  display: block;
+}
+
+/* Recent quotes on the left, selected quote on the right (stacked on narrow screens). */
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.quotes-section,
+.detail-section {
+  min-width: 0;
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+
+@media (max-width: 860px) {
+  .content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: 1.25rem 1rem 2rem;
+  }
+}
