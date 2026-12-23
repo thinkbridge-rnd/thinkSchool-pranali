@@ -1,0 +1,35 @@
+<header class="site-header">
+  <div class="bar">
+    <h1 class="brand">QuoteBook</h1>
+
+    <div class="account">
+      <!-- The status region is always in the page, so the signed-in change is announced. -->
+      <span role="status" class="signed-in">
+        @if (isSignedIn()) {
+          <span class="dot" aria-hidden="true"></span>Signed in
+        }
+      </span>
+
+      @if (isSignedIn()) {
+        <button type="button" class="button ghost" (click)="signOut()">Sign out</button>
+      } @else {
+        <button
+          type="button"
+          class="button ghost"
+          aria-controls="sign-in-panel"
+          [attr.aria-expanded]="signInOpen()"
+          (click)="toggleSignIn()"
+        >
+          {{ signInOpen() ? 'Hide sign in' : 'Sign in' }}
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- The container always exists so aria-controls always points to an element. -->
+  <div id="sign-in-panel" class="sign-in-drawer" [hidden]="isSignedIn() || !signInOpen()">
+    @if (!isSignedIn() && signInOpen()) {
+      <app-sign-in (signedIn)="onSignedIn()" />
+    }
+  </div>
+</header>

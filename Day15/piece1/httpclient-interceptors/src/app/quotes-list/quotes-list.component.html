@@ -1,0 +1,43 @@
+@if (status() === 'loading') {
+  <p class="message" role="status">Loading quotes…</p>
+} @else if (status() === 'error') {
+  <div class="message error" role="alert">
+    <p>{{ errorMessage() }}</p>
+    <button type="button" class="button" (click)="reload()">Try again</button>
+  </div>
+} @else if (quotes().length === 0) {
+  <p class="message" role="status">
+    {{ page() > 1 ? 'No quotes on this page.' : 'No quotes are available yet.' }}
+  </p>
+} @else {
+  <ul class="cards">
+    @for (quote of quotes(); track quote.id) {
+      <li>
+        <button
+          type="button"
+          class="card"
+          [class.selected]="quote.id === selectedId()"
+          [class.new]="quote.id === newQuoteId()"
+          [attr.aria-pressed]="quote.id === selectedId()"
+          (click)="quoteSelected.emit(quote.id)"
+        >
+          @if (quote.id === newQuoteId()) {
+            <span class="badge">Just added</span>
+          }
+          <span class="text">"{{ quote.text }}"</span>
+          <span class="author">{{ quote.author }}</span>
+        </button>
+      </li>
+    }
+  </ul>
+}
+
+<nav class="pager" aria-label="Quote pages">
+  <button type="button" class="button ghost" [disabled]="page() <= 1" (click)="previous()">
+    Previous
+  </button>
+  <p class="page-indicator" aria-live="polite">Page {{ page() }}</p>
+  <button type="button" class="button ghost" [disabled]="!hasNext()" (click)="next()">
+    Next
+  </button>
+</nav>
