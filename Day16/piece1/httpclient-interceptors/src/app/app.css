@@ -1,0 +1,27 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+/* The header has its own transition name, so it is not part of the animated page content. */
+app-header {
+  view-transition-name: site-header;
+}
+
+/* The page area. Each route's page (for example /quotes) lays out its own sections inside it. */
+.page {
+  /* Named so only the page content animates on route changes; the header stays still. */
+  view-transition-name: page-content;
+  display: grid;
+  gap: 1.5rem;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: 1.25rem 1rem 2rem;
+  }
+}
