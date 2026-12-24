@@ -1,0 +1,103 @@
+/* The list host is a block that stays within its grid column. */
+:host {
+  display: block;
+  min-width: 0;
+}
+
+/* Quote cards. Each card is a link to its quote's page, so it works with the keyboard and with the back button. */
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.85rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  color: #1d2939;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card:hover {
+  border-color: #98a2b3;
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.08);
+}
+
+.card.new {
+  border-color: #067647;
+}
+
+.card .text {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+/* Author is set apart from the quote: smaller, uppercase, accent colour, with a divider. */
+.card .author {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid #d0d5dd;
+  color: #2a5bd7;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge {
+  align-self: flex-start;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #dcfae6;
+  color: #054f31;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Loading, empty and error messages */
+.message {
+  margin: 0 0 1rem;
+  padding: 1rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 10px;
+  line-height: 1.6;
+}
+
+.message p {
+  margin: 0 0 0.75rem;
+}
+
+.message.error {
+  border-left: 4px solid #b42318;
+}
+
+/* Previous / Next and the page number */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.page-indicator {
+  margin: 0;
+  color: #5b6777;
+  font-weight: 600;
+}

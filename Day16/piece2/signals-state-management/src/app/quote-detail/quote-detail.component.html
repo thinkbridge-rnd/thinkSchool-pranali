@@ -1,0 +1,46 @@
+<a class="back" routerLink="/quotes">← Back to quotes</a>
+
+<h2>Quote</h2>
+
+@let current = state();
+
+@switch (current.status) {
+  @case ('loading') {
+    <p class="message">Loading quote…</p>
+  }
+  @case ('invalid') {
+    <p class="message error">This quote ID is not valid. Open a quote from the list.</p>
+  }
+  @case ('not-found') {
+    <p class="message">This quote could not be found. It may have been removed.</p>
+  }
+}
+
+@if (current.status === 'error') {
+  <p class="message error">{{ current.message }}</p>
+}
+
+@if (current.status === 'success') {
+  <article class="detail">
+    <p class="text">"{{ current.quote.text }}"</p>
+    <dl>
+      <dt>Author</dt>
+      <dd>{{ current.quote.author }}</dd>
+
+      <dt>Quote ID</dt>
+      <dd>{{ current.quote.id }}</dd>
+
+      <dt>Created</dt>
+      <dd>
+        {{
+          isValidDate(current.quote.createdAt)
+            ? (current.quote.createdAt | date: 'dd MMM yyyy, h:mm a')
+            : 'Not available'
+        }}
+      </dd>
+
+      <dt>Created by</dt>
+      <dd>{{ current.quote.createdByUserId ?? 'Not recorded' }}</dd>
+    </dl>
+  </article>
+}
