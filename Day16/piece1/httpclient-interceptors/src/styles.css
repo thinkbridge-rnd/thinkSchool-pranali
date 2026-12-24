@@ -1,0 +1,208 @@
+/* Global design tokens and shared components for QuoteBook. */
+:root {
+  --ink: #1d2939;
+  --muted: #5b6777;
+  --page-bg: #f4f6f9;
+  --surface: #ffffff;
+  --line: #d0d5dd;
+  --accent: #2a5bd7;
+  --accent-hover: #1f48b0;
+  /* Primary buttons (Sign in, Create quote, Try again). The ghost buttons and links keep --accent. */
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --danger: #b42318;
+  --success: #067647;
+  --focus: #0b1b33;
+  color: var(--ink);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+}
+
+/* Visible keyboard focus on every control. Dark navy is visible on white surfaces. */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+h1 {
+  color: var(--ink);
+}
+
+/* Cards used by the create form and the sign-in panel. Same padding, radius and shadow for both. */
+.panel {
+  padding: 1.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 6px 18px rgba(16, 24, 40, 0.06);
+}
+
+.panel h2 {
+  margin: 0 0 1.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.panel > .hint {
+  margin-bottom: 1rem;
+}
+
+/* The gap between fields is set once here, not by each field's margin. */
+.panel form {
+  display: grid;
+  gap: 1.1rem;
+}
+
+/* Form fields */
+.field {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.field label {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 0.65rem 0.8rem;
+  background: #ffffff;
+  color: var(--ink);
+  border: 1px solid #98a2b3;
+  border-radius: 8px;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field input[aria-invalid='true'],
+.field textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Live regions stay in the page for screen readers. They take up space only when they have a message,
+   so an empty region adds no vertical gap. */
+.live {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.live:not(:empty) {
+  min-height: 1.25rem;
+  margin-top: 0.9rem;
+}
+
+/* Buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.7rem 1.25rem;
+  background: var(--primary);
+  color: #ffffff;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.button.ghost {
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--line);
+}
+
+.button.ghost:hover:not(:disabled) {
+  background: #eef2ff;
+  border-color: var(--accent);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The submit button sits at the start of the form, with a fixed minimum width, in both cards. */
+.panel form .button[type='submit'] {
+  justify-self: start;
+  min-width: 10rem;
+}
+
+@media (max-width: 600px) {
+  .panel {
+    padding: 1.25rem;
+  }
+}
+
+/* Route changes (withViewTransitions). Only the page content (main.page, named page-content in app.css)
+   fades and moves 10px. The header (named site-header) and the root background do not animate. */
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+::view-transition-old(page-content) {
+  animation: page-out 375ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+::view-transition-new(page-content) {
+  animation: page-in 375ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(page-content),
+  ::view-transition-new(page-content) {
+    animation: none;
+  }
+}
