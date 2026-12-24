@@ -1,0 +1,8 @@
+/* The sign-in card is centred horizontally. A top and bottom margin, which grows with the screen
+   height, places it in the middle of the page area rather than against the header. */
+:host {
+  display: block;
+  width: 100%;
+  max-width: 580px;
+  margin: clamp(1rem, 8vh, 5rem) auto;
+}
