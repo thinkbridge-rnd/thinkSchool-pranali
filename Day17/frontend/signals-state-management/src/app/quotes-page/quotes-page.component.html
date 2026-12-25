@@ -1,0 +1,8 @@
+<section class="create-section" aria-label="Create a quote">
+  <app-create-quote-form (quoteCreated)="onQuoteCreated($event)" />
+</section>
+
+<section class="quotes-section" aria-labelledby="recent-heading">
+  <h2 id="recent-heading">Recent quotes</h2>
+  <app-quotes-list />
+</section>

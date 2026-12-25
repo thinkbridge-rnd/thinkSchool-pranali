@@ -1,0 +1,8 @@
+# azd local environment: contains the JWT signing key and any seed password. Never commit it.
+.azure/
+
+# Build output and IDE files.
+bin/
+obj/
+.vs/
+*.user
