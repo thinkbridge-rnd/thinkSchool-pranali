@@ -1,0 +1,67 @@
+/* Two columns on desktop: the recent quotes list on the left (about 65%), the create form on the
+   right (about 35%). The 2.25rem (36px) gap sits between them. fr units share the width left after
+   the gap, and minmax(0, …) lets each column shrink so nothing overflows. */
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+  gap: 3.5rem;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Left column: the recent quotes list. It continues down the page as the user scrolls. */
+.quotes-section {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+/* Right column: the create form. position: sticky keeps it near the top of the viewport while the
+   list scrolls. It stays inside this grid, so it cannot overlap content outside the page. */
+.create-section {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: 1.5rem;
+  min-width: 0;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.create-section app-create-quote-form {
+  display: block;
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+
+/* Tablets and phones: one column, with the create form first, then the list. Sticky is turned off,
+   and both sections are capped at 560px and centred. */
+@media (max-width: 900px) {
+  :host {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .create-section {
+    grid-column: 1;
+    grid-row: 1;
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+
+  .quotes-section {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+}

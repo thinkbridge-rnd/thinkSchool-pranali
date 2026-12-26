@@ -1,0 +1,27 @@
+# Build output and local IDE state (rebuilt inside the image)
+**/bin
+**/obj
+**/.vs
+**/.vscode
+**/TestResults
+**/*.user
+**/*.suo
+
+# Local databases and secrets must never enter an image
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/.azure
+**/secrets.json
+
+# Other Day 17 folders are not part of the API image
+frontend
+proxy
+infra
+
+# Source control, tooling and documentation
+.git
+.gitignore
+**/Dockerfile*
+**/.dockerignore
+**/*.md

@@ -1,0 +1,64 @@
+name: Day 17 web (proxy and Static Web App)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Day17/frontend/**', 'Day17/proxy/**', '.github/workflows/day17-web.yml']
+
+permissions:
+  id-token: write   # OpenID Connect sign-in, no stored secret
+  contents: read
+
+env:
+  GROUP: thinkschool-rg
+  REGISTRY: acrquotesdm2k3v5dqmfv4
+  APP_DIR: Day17/frontend/signals-state-management
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and deploy the proxy
+        run: |
+          image="$REGISTRY.azurecr.io/quotes-proxy17:${{ github.sha }}"
+          az acr login --name "$REGISTRY"
+          docker build -t "$image" Day17/proxy/QuotesApiProxy
+          docker push "$image"
+          az containerapp update -g "$GROUP" -n ca-quotes-proxy17 --image "$image" -o none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ env.APP_DIR }}/package-lock.json
+
+      - name: Build Angular
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          npm ci
+          npm run build
+
+      # The deployment token is read at run time and masked. It is not stored in GitHub.
+      - name: Get deployment token
+        id: swa
+        run: |
+          token=$(az staticwebapp secrets list -g "$GROUP" -n swa-quotes-day17 --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          action: upload
+          app_location: ${{ env.APP_DIR }}/dist/quote-create-form/browser
+          skip_app_build: true
+          skip_api_build: true

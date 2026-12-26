@@ -1,0 +1,20 @@
+<header class="site-header">
+  <div class="bar">
+    <h1 class="brand"><a routerLink="/quotes">QuoteBook</a></h1>
+
+    <div class="account">
+      <!-- The status region is always in the page, so the signed-in change is announced. -->
+      <span role="status" class="signed-in">
+        @if (isSignedIn()) {
+          <span class="dot" aria-hidden="true"></span>Signed in
+        }
+      </span>
+
+      @if (isSignedIn()) {
+        <button type="button" class="button ghost" (click)="signOut()">Sign out</button>
+      } @else {
+        <a class="button ghost" routerLink="/login">Sign in</a>
+      }
+    </div>
+  </div>
+</header>

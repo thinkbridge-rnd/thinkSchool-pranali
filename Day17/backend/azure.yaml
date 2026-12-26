@@ -1,0 +1,13 @@
+# Day 17: deploys the Day 17 copy of the Quotes API (Day17/backend/QuotesApi).
+name: thinkschool-quotes-api17
+infra:
+  provider: bicep
+  path: infra
+services:
+  quotes-api17:
+    project: QuotesApi
+    language: dotnet
+    host: containerapp
+    docker:
+      path: ../Dockerfile   # relative to the project folder: Day17/backend/Dockerfile
+      context: ..           # Day17/backend, which holds .dockerignore
