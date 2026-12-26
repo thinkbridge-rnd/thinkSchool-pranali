@@ -5,9 +5,10 @@ $group = 'thinkschool-rg'
 function Assert-Ok { if ($LASTEXITCODE -ne 0) { throw 'The last command failed.' } }
 
 $identity = az identity create -g $group -n id-github-day17 | ConvertFrom-Json; Assert-Ok
+$repo = gh api "repos/$Repository" | ConvertFrom-Json; Assert-Ok
 az identity federated-credential create -g $group --identity-name id-github-day17 -n github `
     --issuer https://token.actions.githubusercontent.com --audiences api://AzureADTokenExchange `
-    --subject "repo:${Repository}:ref:refs/heads/$Branch" -o none; Assert-Ok
+    --subject "repo:$($repo.owner.login)@$($repo.owner.id)/$($repo.name)@$($repo.id):ref:refs/heads/$Branch" -o none; Assert-Ok
 $scope = az group show -n $group --query id -o tsv; Assert-Ok
 az role assignment create --assignee-object-id $identity.principalId --assignee-principal-type ServicePrincipal `
     --role Contributor --scope $scope -o none; Assert-Ok
