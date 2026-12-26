@@ -45,6 +45,10 @@ public class QuotesDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(80);
 
+            collection.Property(c => c.OwnerId)
+                .IsRequired()
+                .HasMaxLength(512);
+
             collection.Property(c => c.Version).IsConcurrencyToken();
 
             collection.OwnsMany(c => c.Items, item =>

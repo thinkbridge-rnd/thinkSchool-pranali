@@ -13,8 +13,11 @@ public class CollectionService(
 {
     private const int SqlitePrimaryKeyConstraint = 1555;
 
+    public Task<Collection?> GetAsync(int collectionId, CancellationToken cancellationToken) =>
+        collections.GetByIdAsync(collectionId, cancellationToken);
+
     public async Task<CollectionResult> CreateAsync(
-        string? name, int ownerId, CancellationToken cancellationToken)
+        string? name, string ownerId, CancellationToken cancellationToken)
     {
         if (name is null)
         {
@@ -28,7 +31,7 @@ public class CollectionService(
         {
             collection = new Collection(name, ownerId);
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception) when (exception.ParamName == "name")
         {
             return CollectionResult.Failure(
                 CollectionError.InvalidName,
