@@ -27,7 +27,8 @@ public static class TestTokens
         return Build(claims, DateTime.UtcNow.AddMinutes(-5));
     }
 
-    // Same shape as a Microsoft Entra token: the permission is in "scp", not "scope".
+    // Same shape as a Microsoft Entra token: Entra issuer and audience, permission in "scp".
+    // The issuer routes it to the Entra scheme. It is signed with the test key, not by Microsoft.
     public static string CreateEntra(string userId, string scp)
     {
         var claims = new List<Claim>
@@ -36,7 +37,9 @@ public static class TestTokens
             new("scp", scp)
         };
 
-        return Build(claims, DateTime.UtcNow.AddMinutes(5));
+        return Build(
+            claims, DateTime.UtcNow.AddMinutes(5),
+            QuotesApiFactory.EntraIssuer, QuotesApiFactory.EntraAudience);
     }
 
     // A correctly signed internal token whose only fault is its issuer.
@@ -58,13 +61,16 @@ public static class TestTokens
         return $"{signingInput}.{Base64UrlEncoder.Encode(signature)}";
     }
 
-    private static string Build(List<Claim> claims, DateTime expires)
+    // Issuer and audience default to the internal ones.
+    private static string Build(
+        List<Claim> claims, DateTime expires,
+        string issuer = QuotesApiFactory.Issuer, string audience = QuotesApiFactory.Audience)
     {
         var descriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
-            Issuer = QuotesApiFactory.Issuer,
-            Audience = QuotesApiFactory.Audience,
+            Issuer = issuer,
+            Audience = audience,
             // An expired token also needs a NotBefore in the past, or creating it fails.
             NotBefore = expires.AddMinutes(-10),
             Expires = expires,
