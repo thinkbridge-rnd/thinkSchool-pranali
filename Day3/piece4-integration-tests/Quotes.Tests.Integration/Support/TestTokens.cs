@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -36,6 +37,25 @@ public static class TestTokens
         };
 
         return Build(claims, DateTime.UtcNow.AddMinutes(5));
+    }
+
+    // A correctly signed internal token whose only fault is its issuer.
+    // issuerJson is the raw JSON value of "iss" (null or "" in quotes); pass C# null to leave the claim out.
+    // Built by hand because the token handler cannot write "iss": null.
+    public static string CreateWithIssuerJson(string? issuerJson)
+    {
+        var expires = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds();
+        var issuerClaim = issuerJson is null ? "" : $",\"iss\":{issuerJson}";
+        var payload =
+            $$"""{"sub":"1","scope":"quotes.write","aud":"{{QuotesApiFactory.Audience}}","exp":{{expires}}{{issuerClaim}}}""";
+
+        var header = Base64UrlEncoder.Encode("""{"alg":"HS256","typ":"JWT"}""");
+        var signingInput = $"{header}.{Base64UrlEncoder.Encode(payload)}";
+        var signature = HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(QuotesApiFactory.Key),
+            Encoding.ASCII.GetBytes(signingInput));
+
+        return $"{signingInput}.{Base64UrlEncoder.Encode(signature)}";
     }
 
     private static string Build(List<Claim> claims, DateTime expires)
