@@ -4,7 +4,7 @@ namespace QuotesApi.DTOs;
 public sealed record CollectionResponse(
     int Id,
     string Name,
-    int OwnerId,
+    string OwnerId,
     IReadOnlyList<CollectionItemResponse> Items);
 
 /// <summary>A quote's membership in a collection.</summary>

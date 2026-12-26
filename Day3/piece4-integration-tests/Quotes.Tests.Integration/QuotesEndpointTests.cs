@@ -173,6 +173,42 @@ public class QuotesEndpointTests
     }
 
     [Fact]
+    public async Task PostQuote_EntraTokenWithoutAccessAsUser_Returns403()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokens.CreateEntra("entra-user-1", "some_other_scope"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+
+        // Assert: 403, not 401, so the token was accepted and only the permission is missing.
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task DeleteQuote_EntraOwner_Returns204()
+    {
+        // Arrange: the Entra user creates the quote, then deletes it.
+        await using var factory = new QuotesApiFactory();
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokens.CreateEntra("entra-user-1", "access_as_user"));
+        var create = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+        create.StatusCode.Should().Be(HttpStatusCode.Created);
+        var quoteId = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        // Act
+        var response = await client.DeleteAsync($"/api/quotes/{quoteId}");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.GetAsync($"/api/quotes/{quoteId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task PostQuote_AuthorTooShort_Returns400ProblemDetails()
     {
         // Arrange

@@ -21,23 +21,30 @@ public class RefreshTokenRepository(QuotesDbContext db) : IRefreshTokenRepositor
             .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
     }
 
-    public async Task RotateAsync(
+    public async Task<bool> RotateAsync(
         RefreshToken current, RefreshToken replacement,
         DateTimeOffset now, CancellationToken cancellationToken)
     {
-        current.RevokedAt = now;
-        current.ReplacedByToken = replacement.TokenHash;
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Check and revoke in one statement, so only one request can win.
+        var revokedRows = await db.RefreshTokens
+            .Where(t => t.Id == current.Id && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.RevokedAt, now)
+                .SetProperty(t => t.ReplacedByToken, replacement.TokenHash),
+                cancellationToken);
+
+        // Disposing the transaction without committing rolls it back.
+        if (revokedRows == 0)
+            return false;
+
         db.RefreshTokens.Add(replacement);
-
         await db.SaveChangesAsync(cancellationToken);
-    }
 
-    public async Task RevokeAsync(
-        RefreshToken token, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        token.RevokedAt = now;
-
-        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task RevokeFamilyAsync(

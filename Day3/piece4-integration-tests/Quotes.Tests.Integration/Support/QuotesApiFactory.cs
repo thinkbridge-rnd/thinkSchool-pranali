@@ -1,8 +1,12 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
+using QuotesApi.Extensions;
 using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration.Support;
@@ -16,6 +20,12 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     public const string Audience = "QuotesApi.Tests.Clients";
     public const string SeedEmail = "seed@example.com";
     public const string SeedPassword = "correct-password-for-tests";
+
+    // Made-up Entra IDs, so tests do not depend on the real tenant in appsettings.json.
+    private const string EntraTenantId = "11111111-1111-1111-1111-111111111111";
+    private const string EntraClientId = "22222222-2222-2222-2222-222222222222";
+    public const string EntraAudience = "api://" + EntraClientId;
+    public const string EntraIssuer = "https://login.microsoftonline.com/" + EntraTenantId + "/v2.0";
 
     // A unique name per factory, so each test gets a separate database.
     private readonly string _connectionString =
@@ -50,12 +60,27 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", Audience);
         builder.UseSetting("Seed:Email", SeedEmail);
         builder.UseSetting("Seed:Password", SeedPassword);
+        builder.UseSetting("EntraId:TenantId", EntraTenantId);
+        builder.UseSetting("EntraId:ClientId", EntraClientId);
+        builder.UseSetting("EntraId:Audience", EntraAudience);
 
-        // Swaps the real clock for the fake one.
         builder.ConfigureServices(services =>
         {
+            // Swaps the real clock for the fake one.
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(Clock);
+
+            // TEST ONLY: the Entra scheme checks the test key instead of Microsoft's signature.
+            // Runs after the app's own setup, so its audience and lifetime checks stay in place.
+            services.PostConfigure<JwtBearerOptions>(AuthSchemes.Entra, bearer =>
+            {
+                // No metadata download from Microsoft, so the issuer and key are set here.
+                bearer.ConfigurationManager = null;
+                bearer.TokenValidationParameters.ValidIssuer = EntraIssuer;
+                bearer.TokenValidationParameters.IssuerSigningKey =
+                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key));
+                bearer.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.HmacSha256];
+            });
         });
     }
 

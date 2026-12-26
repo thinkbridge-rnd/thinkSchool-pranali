@@ -1,0 +1,35 @@
+name: Day 3 Piece 4 integration tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  TEST_PROJECT: Day3/piece4-integration-tests/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+
+jobs:
+  integration-tests:
+    name: Restore, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore integration test project
+        run: dotnet restore "$TEST_PROJECT"
+
+      - name: Build integration test project
+        run: dotnet build "$TEST_PROJECT" --no-restore
+
+      - name: Run integration tests
+        run: dotnet test "$TEST_PROJECT" --no-build --logger "console;verbosity=normal"

@@ -7,10 +7,10 @@
   - The database is an in-memory SQLite database. The factory replaces the connection string, which the API's own `AddDbContext` reads. The connection stays open for the life of the factory, so the migrated tables remain available to the test.
   - `IClock` is replaced with `FakeClock`, which the test controls.
   - The host runs in the `Testing` environment, so the developer's user-secrets (loaded only in `Development`) do not affect the tests.
-  - Routing, authentication, JWT validation, authorization policies, validation, and EF Core migrations are all the real code.
+  - Routing, authentication, internal JWT validation, authorization policies, validation, and EF Core migrations are all the real code. The one exception is the Entra signature check, replaced as described under "Microsoft Entra tokens in the tests".
 - Isolation: each test creates its own `QuotesApiFactory`, so it gets its own database (a new GUID name), its own clock, and its own `HttpClient`. No test shares state with another.
 - `Support/ApiTestHelpers.cs` holds shared steps: create a quote through the API, log in as the seed user, and check a validation ProblemDetails response.
-- 26 integration tests in total.
+- 44 integration tests in total.
 
 ## Two sample tests
 
@@ -65,22 +65,24 @@ public async Task PostQuote_AuthorTooShort_Returns400ProblemDetails()
 
 `ShouldBeValidationProblemForAsync` checks the status is 400, the content type is `application/problem+json` (and is not missing), the body's `status` is 400, and `errors` contains the named field.
 
-## What the 26 tests cover
+## What the 44 tests cover
 
-Every endpoint has at least one success test and one failure test.
+Every endpoint has at least one success test and one failure test. Most tests send real HTTP requests to the in-memory API; one rotation test calls the refresh-token repository directly.
 
 | Endpoint | Success | Failure |
 | --- | --- | --- |
 | `GET /api/quotes` | 3 quotes created, page 1 (size 2) returns the first two in order, page 2 returns the third | page 0 returns 400 ProblemDetails naming `pagination` |
 | `GET /api/quotes/{id}` | existing quote returns 200 with its data | missing quote returns 404 |
-| `POST /api/quotes` | valid request returns 201 and the owner comes from the token; Entra-style token with `scp: access_as_user` returns 201 | no token returns 401; expired token returns 401 with `invalid_token`; token without `quotes.write` returns 403; author too short returns 400 ProblemDetails naming `author` |
-| `DELETE /api/quotes/{id}` | owner returns 204 and the quote is then gone (404) | no token returns 401 and the quote remains; not the owner returns 403 and the quote remains |
+| `POST /api/quotes` | valid request returns 201 and the owner comes from the token; Entra token with `scp: access_as_user` returns 201 | no token returns 401; expired token returns 401 with `invalid_token`; token without `quotes.write` returns 403; Entra token without `access_as_user` returns 403; missing, null or empty issuer returns 401; author too short returns 400 ProblemDetails naming `author` |
+| `DELETE /api/quotes/{id}` | owner returns 204 and the quote is then gone (404); the same for an Entra owner | no token returns 401 and the quote remains; not the owner returns 403 and the quote remains |
 | `POST /api/auth/login` | returns tokens, `expires_in` 900, and the access token can create a quote | wrong password returns 401 |
-| `POST /api/auth/refresh` | returns 200 and a new (rotated) refresh token | refresh works before expiry, then returns 401 after the fake clock moves 8 days |
-| `POST /api/auth/logout` | returns 204, and the same refresh token then returns 401 | missing refresh token returns 400 ProblemDetails naming `refresh_token` |
-| `POST /api/collections` | returns 200 with id, name, owner and no items | missing owner returns 400 ProblemDetails naming `ownerId` |
-| `POST /api/collections/{id}/items` | returns 200 with the item, and `addedAt` equals the fake clock time | missing quote returns 404 ProblemDetails |
-| `DELETE /api/collections/{id}/items/{quoteId}` | returns 204, the quote can be added again (so it was removed), and the quote itself still exists | quote not in the collection returns 404 |
+| `POST /api/auth/refresh` | returns 200 and a new (rotated) refresh token | refresh works before expiry, then returns 401 after the fake clock moves 8 days; reusing a rotated token returns 401 and revokes the newer one; losing the rotation returns 401 and revokes the family |
+| `POST /api/auth/logout` | returns 204, and the same refresh token then returns 401; logout with an already rotated token also revokes the newer one | missing refresh token returns 400 ProblemDetails naming `refresh_token` |
+| `GET /api/collections/{id}` | the `Location` of a new collection returns it with its owner | missing collection returns 404 |
+| `POST /api/collections` | returns 201 with the caller as `issuer\|subject` owner; an `ownerId` in the body is ignored | no token returns 401; no write permission returns 403; name too short returns 400 ProblemDetails naming `name` |
+| `POST /api/collections/{id}/items` | returns 200 with the item, and `addedAt` equals the fake clock time; an Entra user can add to their own collection | no token returns 401; not the owner returns 403 and nothing is added; the same subject from another issuer returns 403; missing quote returns 404 ProblemDetails |
+| `DELETE /api/collections/{id}/items/{quoteId}` | returns 204, the collection is then empty, and the quote itself still exists; an Entra user can remove from their own collection | no token returns 401; not the owner returns 403 and the item remains; quote not in the collection returns 404 |
+| Refresh-token repository | rotating one token from two scopes succeeds once and stores one replacement | the second rotation returns false |
 | Startup | the test database is the in-memory one (`Mode=Memory`), migrations are applied, none are pending | |
 
 ## Time in the tests: two clocks
@@ -99,17 +101,32 @@ What the fake clock proves:
 
 Limit: moving the fake clock does not expire an access token, because access-token expiry uses real time. The expired-access-token test uses a token signed with an expiry in the real past instead.
 
-## Write access: Microsoft Entra users
+## Microsoft Entra tokens in the tests
 
-The copied API now matches Day 3 piece 2 on `main` (PR #2): the `can-edit-quotes` policy accepts an internal token with `scope: quotes.write`, or a Microsoft Entra token with `scp: access_as_user` (`Policies.HasWriteAccess`). The Entra-style test signs its token with the test key, so it checks the policy, not Microsoft's signature validation.
+The `can-edit-quotes` policy accepts an internal token with `scope: quotes.write`, or a Microsoft Entra token with `scp: access_as_user` (`Policies.HasWriteAccess`).
 
-## Known existing issue: collection endpoints have no authorization
+Test Entra tokens carry a made-up Entra issuer and audience, so they go through the real routing to the `EntraJwt` scheme. Only Microsoft can sign real ones, so `QuotesApiFactory` overrides that scheme for tests: it checks an HMAC test key and does not download Microsoft's metadata. Issuer, audience and expiry are still checked.
 
-The collection endpoints (`POST /api/collections`, `POST /api/collections/{id}/items`, `DELETE /api/collections/{id}/items/{quoteId}`) do not require a token, and `ownerId` is taken from the request body. Anyone can create a collection for any owner and change any collection. This existed before this piece and is not part of this exercise, so the behavior was left unchanged. The tests call these endpoints the way the API works today. A fix would add `RequireAuthorization` and take the owner from the token.
+**These tests do not prove that a real Microsoft-issued token passes signature validation.**
+
+## Changes made after the first 26 tests
+
+| Area | Before | Now |
+| --- | --- | --- |
+| Null token issuer | 500 | 401 |
+| Refresh rotation | two requests could both succeed | atomic; a lost rotation revokes the family |
+| Logout | revoked one token | revokes the token family |
+| Collection endpoints | open, `ownerId` from the request body | token required, owner taken from the token, only the owner can change items |
+| `OwnerId` | integer | `issuer\|subject` string (migration `MakeCollectionOwnerIdString`) |
+| Collection create and read | 200, no GET | 201, `GET /api/collections/{id}` |
+
+See [`QuotesApi/README.md`](QuotesApi/README.md) for the behaviour, the migration warnings and the known limitations.
 
 ## Not covered
 
-- Reusing a rotated refresh token (revoking the whole chain); covered by the Day 3 piece 2 tests
+- Validation of a real Microsoft-signed token
+- The `OwnerId` migration on a database that already holds collections, and its rollback
+- Truly simultaneous refresh requests: the rotation tests force the order of events one after another
 - `DELETE` without the `quotes.write` scope, and deleting a quote that has no owner
 - Duplicate collection item (409) and the 50-item limit
 - A dedicated isolation test (isolation comes from one factory and one in-memory database per test)
@@ -122,6 +139,18 @@ Command, from the repository root:
 dotnet test Day3/piece4-integration-tests/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
 ```
 
-Result on 2026-12-15: 26 passed, 0 failed, 0 skipped.
+Result on 2026-12-27: 44 passed, 0 failed, 0 skipped. The build summary reported no warnings.
 
-The build shows NuGet vulnerability warnings (NU1902, NU1903) for packages the API pulls in indirectly: `Microsoft.Bcl.Cryptography` 10.0.2, `SQLitePCLRaw.lib.e_sqlite3` 2.1.11 and `System.Security.Cryptography.Pkcs` 9.0.0. They were there before this piece and are not caused by the tests.
+## Package vulnerability fix
+
+Earlier builds showed NuGet warnings (NU1902, NU1903) for packages pulled in indirectly. `QuotesApi.csproj` now uses the same versions as Day 3 piece 3:
+
+| Vulnerable package | Fix |
+| --- | --- |
+| `SQLitePCLRaw.lib.e_sqlite3` 2.1.11 | `Microsoft.EntityFrameworkCore.Sqlite` 10.0.0 to 10.0.16 |
+| `System.Security.Cryptography.Pkcs` 9.0.0 | `Microsoft.EntityFrameworkCore.Design` 10.0.0 to 10.0.16 |
+| `Microsoft.Bcl.Cryptography` 10.0.2 | direct reference to 10.0.16 |
+
+`dotnet list <project> package --vulnerable --include-transitive` reported no vulnerable packages for `QuotesApi` and `Quotes.Tests.Integration` (source: nuget.org, 2026-12-27).
+
+This audit covers packages only, not the installed .NET runtime. The `Microsoft.Bcl.Cryptography` advisory also covers runtimes 10.0.0 to 10.0.15 (see [Day 2 piece 6](../../Day2/piece6/README.md)), so run the API on the 10.0.16 runtime or later. The development machine had 10.0.15.
