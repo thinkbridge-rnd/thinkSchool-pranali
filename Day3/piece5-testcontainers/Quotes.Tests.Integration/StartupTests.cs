@@ -36,7 +36,8 @@ public class StartupTests
 
         // The SQL Server migration set was applied (the SQLite set cannot run on SQL Server).
         applied.Should().Contain("20261210045116_InitialSqlServer");
-        applied.Should().NotBeEmpty();
+        // EF puts the creation time in front of the name, so only the name is checked.
+        applied.Should().Contain(migration => migration.EndsWith("_MakeCollectionOwnerIdString"));
         pending.Should().BeEmpty();
     }
 }

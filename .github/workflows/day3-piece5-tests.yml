@@ -10,10 +10,16 @@ on:
       - "Day3/piece5-testcontainers/**"
       - ".github/workflows/day3-piece5-tests.yml"
 
+# The job only needs to read the code.
+permissions:
+  contents: read
+
 jobs:
   integration-tests:
     # GitHub's Ubuntu runners already have Docker, which Testcontainers needs.
     runs-on: ubuntu-latest
+    # Stops a stuck container start or test, instead of waiting for GitHub's 6-hour default.
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4

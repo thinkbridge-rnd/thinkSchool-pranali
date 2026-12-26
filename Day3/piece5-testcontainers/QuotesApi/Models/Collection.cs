@@ -13,8 +13,13 @@ public class Collection
         Name = string.Empty;
     }
 
-    public Collection(string name, int ownerId)
+    public Collection(string name, string ownerId)
     {
+        if (string.IsNullOrWhiteSpace(ownerId))
+        {
+            throw new ArgumentException("Owner ID is required.", nameof(ownerId));
+        }
+
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new ArgumentException("Collection name is required.", nameof(name));
@@ -36,7 +41,8 @@ public class Collection
 
     public string Name { get; private set; }
 
-    public int OwnerId { get; private set; }
+    // "{issuer}|{subject}" of the user who created it.
+    public string OwnerId { get; private set; } = string.Empty;
 
     public long Version { get; private set; }
 
