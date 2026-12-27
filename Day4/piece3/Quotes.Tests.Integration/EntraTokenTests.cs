@@ -23,7 +23,7 @@ public class EntraTokenTests
     [Theory]
     [InlineData(TestEntraTokens.ClientId)]
     [InlineData(TestEntraTokens.Audience)]
-    public async Task PostQuote_ValidEntraToken_IsReadOnly_Returns403(string audience)
+    public async Task PostQuote_EntraTokenWithoutAccessAsUser_Returns403(string audience)
     {
         // Arrange
         await using var factory = new QuotesApiFactory(_sql);
@@ -36,9 +36,8 @@ public class EntraTokenTests
 
         // Assert: 403, not 401, so the token was routed to the Entra scheme and accepted.
         // (The internal scheme would reject an RS256 token with 401.)
-        // Entra users are read-only by design (Day 3 Piece 2). The write policy requires the API's
-        // own "scope" claim, which only internal tokens carry. The token claims scp "quotes.write"
-        // on purpose: even that must not bypass the read-only policy.
+        // Entra tokens get write access only through scp "access_as_user". This token claims
+        // scp "quotes.write", the internal scope name, and that must not be enough.
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 

@@ -229,3 +229,28 @@ Here the id is ASP.NET Core's `HttpContext.TraceIdentifier`, which looks like
 `0HNQMM6A36LQB:00000002` (connection id and request number). It is unique per request
 within this app. It is not the W3C trace id used for tracing across several services;
 Serilog records that separately.
+
+## Update: security fixes carried forward from Day 4 Pieces 1 and 2
+
+The results above describe the original submission. Later, the security and correctness
+fixes now in `Day4/piece1` and `Day4/piece2` were merged into this piece. The Serilog
+setup, its configuration, `TraceIdLogContextMiddleware` and the correlation tests are
+unchanged.
+
+- Application code: the same fixes as Piece 2. `Program.cs` and `QuotesApi.csproj` keep
+  the Serilog registration and packages next to them.
+- `QuotesApiFactory` keeps the log sink and request recorder. It now runs the app in the
+  `Testing` environment, so tests no longer load `appsettings.Development.json`.
+- Entra users with `access_as_user` can now write. See `Day4/piece2/EXERCISE.md` for the
+  accepted risk.
+
+| Check (run locally) | Before | After |
+|---|---|---|
+| Tests | 42 passed | 90 passed |
+| Line coverage | 85.55% | 92.37% |
+| Branch coverage | 71.52% | 81.25% |
+| `TraceIdLogContextMiddleware` coverage | 100% | 100% |
+
+The app was also run locally in Production against SQLite. Each request's log lines carried
+its own `TraceId`, the reused refresh token warning was written, and no password, signing
+key, email address or token appeared in the log.
