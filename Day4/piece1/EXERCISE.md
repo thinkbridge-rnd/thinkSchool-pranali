@@ -226,3 +226,31 @@ Notes:
 - Generated code such as migrations should be excluded so the number reflects real code.
 - `if: always()` on upload steps keeps the evidence when something fails.
 - A required status check turns CI from a report into a rule.
+
+## Update: security fixes carried forward from Day 3 Piece 5
+
+The results above describe the original submission. Later, the fixes made in
+`Day3/piece5-testcontainers` were copied into this piece:
+
+- Collection endpoints need a signed-in user, writing needs write access, and only the
+  owner can change a collection. The owner comes from the token, not the request body.
+- Refresh token rotation is atomic, and logout revokes the whole token family.
+- Microsoft Entra tokens with `access_as_user` can write. A token with no usable issuer gets 401.
+- Malformed requests get 400 instead of 500, and duplicate items are also detected on SQL Server.
+- New `GET /api/collections/{id}`. Creating a collection now returns 201.
+- EF Core packages were updated and `Microsoft.Bcl.Cryptography` added, which clears the
+  vulnerable package warnings.
+
+The `MakeCollectionOwnerIdString` migration changes `OwnerId` from a number to text.
+Collections created before it keep their old number as the owner, so no user can change them.
+
+`CreateCollection_ValidOwner_Returns200` was replaced, because creating a collection now
+needs sign-in and returns 201. The other original tests are still here.
+
+| Check (run locally) | Before | After |
+|---|---|---|
+| Integration tests | 18 passed | 65 passed |
+| Line coverage (Migrations excluded) | 81.76% | 90.38% |
+
+The `Build and test` check in CI currently runs `Day4/piece4`, not this piece, so these
+numbers come from a local run.
