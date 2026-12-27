@@ -358,3 +358,42 @@ gives the tree that Jaeger draws. The **W3C `traceparent` header** carries the t
 and parent span id between services, so a trace can continue across service
 boundaries. Logs give the detail, and traces show the structure and timing.
 Printing the same W3C trace id in the log lines connects the two.
+
+## Update: security fixes carried forward from Day 4 Pieces 1 to 3
+
+The results above describe the original submission. Later, the security and correctness
+fixes from the earlier pieces were merged into this one. The OpenTelemetry setup, the
+custom `auth.refresh_token` span, the Serilog setup and the tracing tests are kept.
+
+- The fix for two refresh requests arriving at once added a new way for a refresh to
+  fail. It sets `outcome = reuse_detected` and records `refresh_token.family_revoked`,
+  like the existing reuse path.
+- `AuthService.cs`, `Program.cs`, `QuotesApi.csproj` and `QuotesApiFactory` were merged by
+  keeping both the tracing changes and the fixes.
+- Entra users with `access_as_user` can now write. See `Day4/piece2/EXERCISE.md` for the
+  accepted risk.
+
+| Check (run locally) | Before | After |
+|---|---|---|
+| Tests | 45 passed | 93 passed |
+| Line coverage | 85.34% | 91.94% |
+
+### Traces checked again
+
+The app was run locally in Production against SQLite with the console exporter on. A log
+line and the request span it belongs to share the trace id:
+
+```text
+20:29:05 INF 0HNR457P5AKCM:00000001 trace=addd799d717b94dde05170bc9d7fa4c6 QuotesApi.Services.AuthService: User 1 logged in
+
+Activity.TraceId:            addd799d717b94dde05170bc9d7fa4c6
+Activity.DisplayName:        POST /api/auth/login
+```
+
+| `auth.refresh_token` | Duration | Outcome |
+|---|---|---|
+| First refresh after startup | 94.5 ms | `rotated` |
+| Second refresh | 17.7 ms | `rotated` |
+
+The gap between the two points to first-request warm-up. No refresh token appeared in the
+output.

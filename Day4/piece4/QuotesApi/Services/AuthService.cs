@@ -111,11 +111,29 @@ public class AuthService(
 
         var result = tokens.CreateTokens(user);
 
-        await refreshTokens.RotateAsync(
+        var rotated = await refreshTokens.RotateAsync(
             stored,
             NewRefreshToken(user.Id, stored.FamilyId, result.RefreshToken, now),
             now,
             cancellationToken);
+
+        if (!rotated)
+        {
+            // Another request used this token after we read it: same as reuse.
+            await refreshTokens.RevokeFamilyAsync(
+                stored.FamilyId, now, cancellationToken);
+
+            activity?.SetTag("outcome", "reuse_detected");
+            activity?.AddEvent(new ActivityEvent("refresh_token.family_revoked"));
+
+            logger.LogWarning(
+                RefreshTokenReuseEvent,
+                "SECURITY: refresh token used concurrently for user {UserId}, family {FamilyId}. " +
+                "The whole token family was revoked.",
+                stored.UserId, stored.FamilyId);
+
+            return null;
+        }
 
         activity?.SetTag("outcome", "rotated");
         return result;
@@ -127,10 +145,12 @@ public class AuthService(
         var stored = await refreshTokens.GetByHashAsync(
             TokenHasher.Hash(refreshToken), cancellationToken);
 
-        if (stored is null || stored.RevokedAt is not null)
+        if (stored is null)
             return;
 
-        await refreshTokens.RevokeAsync(stored, clock.UtcNow, cancellationToken);
+        // The whole family, so logging out with an old token also ends the newer one.
+        await refreshTokens.RevokeFamilyAsync(
+            stored.FamilyId, clock.UtcNow, cancellationToken);
 
         logger.LogInformation("User {UserId} logged out", stored.UserId);
     }
