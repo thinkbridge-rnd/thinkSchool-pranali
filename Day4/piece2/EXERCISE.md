@@ -7,8 +7,10 @@ uncovered branch and either cover it with a meaningful regression test or remove
 if it is truly dead code. No tests written only to raise the number.
 
 This piece is a copy of `Day4/piece1` (the API and the SQL Server integration tests),
-so Piece 1 and its pull request stay exactly as submitted. Only test code changed:
-the application code in `Day4/piece2/QuotesApi` is identical to `Day4/piece1/QuotesApi`.
+so Piece 1 and its pull request stayed as submitted. The original work changed only test
+code. Later, the security fixes from `Day3/piece5-testcontainers` were carried into
+Piece 1 and then into this piece (see "Update" under Results), so the application code is
+again the same in both.
 
 ## How coverage was measured
 
@@ -50,6 +52,31 @@ The 80% line target was already met at the start, because Piece 1 had added auth
 tests. So the real work in this piece was the uncovered **branches**: branch coverage
 on the auth code went from 70.59% to 97.06%.
 
+### Update: after carrying forward the security fixes
+
+| | After the fixes |
+|---|---|
+| Tests | **88 / 88 passing** |
+| Overall line coverage | **92.28%** (969 / 1050) |
+| Overall branch coverage | **81.25%** (156 / 192) |
+| Auth line coverage | **99.70%** (337 / 338) |
+| Auth branch coverage | **95.65%** (44 / 46) |
+
+The auth files now also include `UserIdentity` and `Policies`, which the fixes added or
+grew, so these auth numbers are not a like-for-like comparison with the table above.
+
+The summary line of `coverage.cobertura.xml` from this run:
+
+```xml
+<coverage line-rate="0.9228" branch-rate="0.8125" lines-covered="969" lines-valid="1050"
+          branches-covered="156" branches-valid="192">
+```
+
+The added tests come from Piece 1 (collection ownership, refresh token races, Entra
+tokens, issuer handling, bad requests), plus
+`CreateCollection_TokenWithoutUserId_Returns401` in `BearerTokenTests.cs`, written for a
+branch the report showed as uncovered.
+
 ## Regression tests added (22 test cases)
 
 **`AuthEndpointTests.cs`**
@@ -75,7 +102,7 @@ on the auth code went from 70.59% to 97.06%.
 
 | Test | What it protects |
 |---|---|
-| `PostQuote_ValidEntraToken_IsReadOnly_Returns403` (2 cases: client-id audience and `api://` audience) | A valid Entra token is routed to the Entra scheme and accepted (403, not 401), and Entra users stay read-only. |
+| `PostQuote_EntraTokenWithoutAccessAsUser_Returns403` (2 cases: client-id audience and `api://` audience) | A valid Entra token is routed to the Entra scheme and accepted (403, not 401), and cannot write without `access_as_user`. |
 | `PostQuote_InvalidEntraToken_Returns401` (5 cases) | Rejected: signed with another key, wrong audience, expired, issuer of another tenant, and signed with the internal HS256 key. |
 
 Each invalid Entra token differs from the valid one in exactly one property, so each
@@ -96,25 +123,29 @@ The Entra scheme normally downloads Microsoft's signing keys from
 
 No application code was changed for this.
 
-## Entra users are read-only by design
+## Entra write access, and its risk
 
-The write policy (`can-edit-quotes`) requires a claim named `scope` with the value
-`quotes.write`. Our own tokens get one `scope` claim per word in the user's
-`Users.Scopes` column, which an admin controls.
+The write policy (`can-edit-quotes`) now accepts either:
 
-Entra tokens carry their scopes in `scp` instead: one space-separated string that
-describes what the client app may do, not what this user may do. Entra users also have
-no row in `Users`. Day 3 Piece 2 therefore made them read-only on purpose.
+- an internal token with the claim `scope: quotes.write`, controlled per user by the
+  `Users.Scopes` column; or
+- an Entra token whose `scp` contains `access_as_user`.
 
-The test token deliberately claims `scp: quotes.write` and still gets 403. That proves
-an Entra token cannot reach write access by claiming the scope.
+This matches `Day4/piece1` and `Day3/piece5-testcontainers`. Before, Entra users were
+read-only.
 
-If Entra users ever need to write, simply accepting `scp` would be unsafe: every user
-who can sign in to the SPA would get write access. The safe design would be:
+**Accepted risk:** `scp` describes what the client app may do, not what this user may do.
+So every user who can sign in to the app and get `access_as_user` can create quotes and
+collections. Ownership checks still apply: they can change only their own collections and
+delete only their own quotes.
 
-- an app role (for example `Quotes.Writer`) assigned only to chosen users;
-- a handler that, for Entra tokens, requires both the `quotes.write` scope and that role;
-- the Entra `oid` as the owner id, with a prefix.
+To limit writing to chosen users, the safer design would be:
+
+- an app role (for example `Quotes.Writer`) assigned only to those users;
+- a policy that, for Entra tokens, requires both `access_as_user` and that role.
+
+A token that claims `scp: quotes.write` still gets 403, so the internal scope name cannot
+be used to gain write access.
 
 ## Remaining uncovered code, kept on purpose
 
@@ -122,20 +153,17 @@ who can sign in to the SPA would get write access. The safe design would be:
 |---|---|
 | `AuthService.cs` lines 86–87 (`if (user is null) return null;` during refresh) | Refresh tokens are cascade-deleted with their user, and no endpoint deletes users, so this only happens if a user is deleted between two database reads. Without the check, `CreateTokens(null)` would crash with a 500. It is kept as a safety net. A test would need an unreliable race. |
 | `SystemClock.cs` line 5 | Tests replace the real clock with `FakeClock` on purpose, so time can be controlled. |
-| `RefreshToken.cs` line 5 (`Id` getter) | Only EF Core reads it. A test for it would be artificial. |
-| `InfrastructureExtensions.cs` lines 31–39 | The SQLite branch and the unknown-provider error. The tests always use SQL Server. |
+| `Policies.cs` line 24 (`c.Type == "scp"`, one side only) | ASP.NET renames `scp` to the long claim name by default, so only that side runs. The short name keeps Entra writes working if the renaming is turned off. |
+| `InfrastructureExtensions.cs` (SQLite branch and unknown-provider error) | The tests always use SQL Server. |
 
-No code was removed. The two candidates investigated turned out to be needed (see the
+No code was removed. The candidates investigated turned out to be needed (see the
 reflection below).
-
-Outside authentication, the largest gaps are the collection not-found and wrong-owner
-paths in `CollectionService` and `CollectionRepository`, and the 500 response in
-`ExceptionMiddleware`. They are not part of this piece.
 
 ## CI
 
-On this branch, `.github/workflows/ci.yml` now points `TEST_PROJECT` and
-`COVERAGE_SETTINGS` at `Day4/piece2`. Everything else is unchanged:
+When this piece was submitted, `.github/workflows/ci.yml` pointed at `Day4/piece2`. It
+has since moved to `Day4/piece4`, so CI no longer tests this piece and the numbers above
+come from a local run. The rest of the workflow is as described:
 
 - triggers: push to any branch, and pull requests to `main`;
 - .NET 10, then restore, build and test;
@@ -147,7 +175,7 @@ On this branch, `.github/workflows/ci.yml` now points `TEST_PROJECT` and
 
 **Which uncovered branch surprised you most, and what did you learn from covering it?**
 
-The `catch (ArgumentException)` in `AuthSchemes.SelectScheme` (lines 47–50). I expected
+The `catch (ArgumentException)` in `AuthSchemes.SelectScheme` (lines 51–55). I expected
 it to be dead code, because the method already calls `CanReadToken` first, and I was
 ready to suggest removing it. The `abc` test only reached the earlier
 `CanReadToken == false` branch. But `a.b.c` has three dot-separated parts, so it

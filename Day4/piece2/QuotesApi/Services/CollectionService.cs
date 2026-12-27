@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Models;
@@ -12,9 +13,13 @@ public class CollectionService(
     ILogger<CollectionService> logger) : ICollectionService
 {
     private const int SqlitePrimaryKeyConstraint = 1555;
+    private const int SqlServerPrimaryKeyViolation = 2627;
+
+    public Task<Collection?> GetAsync(int collectionId, CancellationToken cancellationToken) =>
+        collections.GetByIdAsync(collectionId, cancellationToken);
 
     public async Task<CollectionResult> CreateAsync(
-        string? name, int ownerId, CancellationToken cancellationToken)
+        string? name, string ownerId, CancellationToken cancellationToken)
     {
         if (name is null)
         {
@@ -28,7 +33,7 @@ public class CollectionService(
         {
             collection = new Collection(name, ownerId);
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception) when (exception.ParamName == "name")
         {
             return CollectionResult.Failure(
                 CollectionError.InvalidName,
@@ -137,7 +142,7 @@ public class CollectionService(
                 "The collection changed while processing the request. Please try again.");
         }
         catch (DbUpdateException exception) when (
-            exception.InnerException is SqliteException { SqliteExtendedErrorCode: SqlitePrimaryKeyConstraint } &&
+            IsPrimaryKeyViolation(exception.InnerException) &&
             exception.Entries.Any(entry => entry.Entity is CollectionItem))
         {
             logger.LogWarning(
@@ -147,4 +152,9 @@ public class CollectionService(
                 "The collection changed while processing the request. Please try again.");
         }
     }
+
+    // Each database reports a duplicate primary key in its own way.
+    private static bool IsPrimaryKeyViolation(Exception? exception) => exception is
+        SqliteException { SqliteExtendedErrorCode: SqlitePrimaryKeyConstraint } or
+        SqlException { Number: SqlServerPrimaryKeyViolation };
 }

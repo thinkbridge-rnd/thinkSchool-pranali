@@ -20,6 +20,12 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     public const string SeedEmail = "seed@example.com";
     public const string SeedPassword = "correct-password-for-tests";
 
+    // A made-up Entra tenant and app registration (see TestEntraTokens), so tests never depend on the real ones.
+    public const string EntraTenantId = TestEntraTokens.TenantId;
+    public const string EntraClientId = TestEntraTokens.ClientId;
+    public const string EntraAudience = TestEntraTokens.Audience;
+    public const string EntraIssuer = TestEntraTokens.Issuer;
+
     private readonly string _connectionString;
 
     public QuotesApiFactory(SqlServerFixture sqlServer)
@@ -32,12 +38,23 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
         }.ConnectionString;
     }
 
+    // This factory's own database, for tests that need a separate connection to it.
+    public string ConnectionString => _connectionString;
+
     // The fake clock the API uses for time. Tests move it forward or back.
-    public FakeClock Clock { get; } =
-        new(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero));
+    // It starts at the real current time on purpose. The app reads IClock when it issues tokens and
+    // when it checks refresh-token expiry, but the JWT bearer handler checks access-token expiry
+    // against the real system time. Starting both clocks at the same moment keeps access tokens
+    // issued by /api/auth/login valid for real requests. A fixed past date would make every
+    // login-issued access token already expired.
+    public FakeClock Clock { get; } = new(DateTimeOffset.UtcNow);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // "Testing", not the default "Development": Development also loads the developer's
+        // user-secrets, which would make the test configuration depend on the machine.
+        builder.UseEnvironment("Testing");
+
         builder.UseSetting("Database:Provider", "SqlServer");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
         builder.UseSetting("Jwt:Key", Key);
@@ -45,15 +62,13 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", Audience);
         builder.UseSetting("Seed:Email", SeedEmail);
         builder.UseSetting("Seed:Password", SeedPassword);
+        builder.UseSetting("EntraId:TenantId", EntraTenantId);
+        builder.UseSetting("EntraId:ClientId", EntraClientId);
+        builder.UseSetting("EntraId:Audience", EntraAudience);
 
-        // Test values for Entra ID, so tests never depend on the real tenant in appsettings.json.
-        builder.UseSetting("EntraId:TenantId", TestEntraTokens.TenantId);
-        builder.UseSetting("EntraId:ClientId", TestEntraTokens.ClientId);
-        builder.UseSetting("EntraId:Audience", TestEntraTokens.Audience);
-
+        // Swaps the real clock for the fake one.
         builder.ConfigureServices(services =>
         {
-            // Swaps the real clock for the fake one.
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(Clock);
 
