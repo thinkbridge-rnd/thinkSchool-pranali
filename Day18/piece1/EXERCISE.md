@@ -485,8 +485,9 @@ The 20 API regression tests were adapted from the integration tests in Day 12 Pi
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` has a job for this test project, but a CI run has not been verified.
-All results above are from a local machine.
+`.github/workflows/ci.yml` has a job for this test project. On GitHub Actions (Linux), it ran
+on commit `6e282c8` with **35 passed, 0 failed, 0 skipped**. The other results above are from a
+local Windows machine.
 
 ### Behaviour without a saved test
 
