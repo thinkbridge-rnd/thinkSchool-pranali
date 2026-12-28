@@ -1,0 +1,18 @@
+# .NET build output
+bin/
+obj/
+
+# Visual Studio and test results
+.vs/
+*.user
+TestResults/
+
+# Local SQLite database
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Local secrets and azd environments
+.azure/
+.env

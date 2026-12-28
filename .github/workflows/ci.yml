@@ -108,3 +108,61 @@ jobs:
           path: "**/TestResults/**/coverage.cobertura.xml"
           if-no-files-found: warn
           overwrite: true
+
+  changes:
+    name: Detect changed files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      day18: ${{ steps.filter.outputs.day18 }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Day 18 changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.event.before }}
+          filters: |
+            day18:
+              - 'Day18/piece1/**'
+
+  day18-piece1-tests:
+    needs: changes
+    if: needs.changes.outputs.day18 == 'true'
+    name: Day 18 Piece 1 - Background Jobs Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Day18/piece1/QuotesApi.Tests/QuotesApi.Tests.csproj
+
+      - name: Build
+        run: dotnet build Day18/piece1/QuotesApi.Tests/QuotesApi.Tests.csproj --no-restore
+
+      - name: Test
+        run: dotnet test Day18/piece1/QuotesApi.Tests/QuotesApi.Tests.csproj --no-build --logger "trx;LogFileName=day18-test-results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: day18-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: warn
