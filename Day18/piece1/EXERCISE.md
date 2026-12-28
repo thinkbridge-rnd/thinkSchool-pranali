@@ -24,7 +24,7 @@ POST /api/quotes -> save quote -> TryEnqueue(quote ID) -> 201 Created
 | `QuotesApi/BackgroundJobs/IQuoteNotificationSender.cs`       | Sending contract           |
 | `QuotesApi/BackgroundJobs/LoggingQuoteNotificationSender.cs` | Simulated sender           |
 | `QuotesApi/BackgroundJobs/QuoteNotificationWorker.cs`        | The `BackgroundService`    |
-| `QuotesApi.Tests/`                                           | Seven xUnit tests          |
+| `QuotesApi.Tests/`                                           | 35 xUnit tests             |
 
 Registration, in `Extensions/InfrastructureExtensions.cs`:
 
@@ -378,7 +378,15 @@ Run from `Day18/piece1`:
 dotnet test QuotesApi.Tests
 ```
 
-Result: **7 passed, 0 failed, 0 skipped** (same result in repeated runs).
+Result: **35 passed, 0 failed, 0 skipped** (same result in repeated runs).
+
+| Area                                                       | Tests |
+| ---------------------------------------------------------- | ----- |
+| Background worker, queue and non-blocking `POST` (below)   | 7     |
+| Quote API: status codes, permissions, validation, contents | 20    |
+| API and background job together, and worker recovery       | 8     |
+
+### Background worker, queue and non-blocking POST (7)
 
 | Test                                                            | Result |
 | --------------------------------------------------------------- | ------ |
@@ -390,19 +398,102 @@ Result: **7 passed, 0 failed, 0 skipped** (same result in repeated runs).
 | `A_full_queue_refuses_more_jobs`                                | Passed |
 | `Post_returns_201_without_waiting_for_the_notification`         | Passed |
 
+### API regression tests (20)
+
+In `Api/QuotesEndpointTests.cs`:
+
+| Test                                                  | Result |
+| ----------------------------------------------------- | ------ |
+| `GetQuotes_ValidPage_Returns200`                      | Passed |
+| `GetQuotes_PageZero_Returns400ProblemDetails`         | Passed |
+| `GetQuoteById_MissingQuote_Returns404`                | Passed |
+| `PostQuote_NoToken_Returns401`                        | Passed |
+| `PostQuote_TokenWithoutWriteScope_Returns403`         | Passed |
+| `PostQuote_AuthorTooShort_Returns400ProblemDetails`   | Passed |
+| `DeleteQuote_NotOwner_Returns403`                     | Passed |
+| `DeleteQuote_Owner_Returns204`                        | Passed |
+
+In `Api/QuotesCharacterizationTests.cs`:
+
+| Test                                                          | Result |
+| ------------------------------------------------------------- | ------ |
+| `GetQuoteById_ExistingQuote_Returns200WithStoredFields`       | Passed |
+| `PostQuote_ValidRequest_Returns201WithLocationAndBody`        | Passed |
+| `PostQuote_SurroundingSpaces_IsStoredTrimmed`                 | Passed |
+| `PostQuote_AtLengthBoundaries_Returns201` (lengths 2 and 3)   | Passed |
+| `PostQuote_AtLengthBoundaries_Returns201` (lengths 100, 1000) | Passed |
+| `PostQuote_TextTooShort_Returns400WithTextError`              | Passed |
+| `PostQuote_TextTooLong_Returns400WithTextError`               | Passed |
+| `PostQuote_AuthorTooLong_Returns400WithAuthorError`           | Passed |
+| `PostQuote_WhitespaceOnlyAuthor_Returns400WithAuthorError`    | Passed |
+| `PostQuote_EmptyBody_Returns400WithBothErrors`                | Passed |
+| `PostQuote_InvalidBodyWithoutUserId_Returns400`               | Passed |
+| `PostQuote_ValidBodyWithoutUserId_Returns401`                 | Passed |
+
+### API and background job integration and recovery (8)
+
+In `Api/QuoteNotificationApiTests.cs`:
+
+| Test                                                          | Result |
+| ------------------------------------------------------------- | ------ |
+| `PostQuote_InvalidBody_Returns400AndQueuesNothing`            | Passed |
+| `PostQuote_NoToken_Returns401AndQueuesNothing`                | Passed |
+| `PostQuote_TokenWithoutWriteScope_Returns403AndQueuesNothing` | Passed |
+| `PostQuote_ValidRequest_SendsNotificationForTheStoredQuote`   | Passed |
+| `PostQuote_QueueFull_Returns201AndKeepsTheQuote`              | Passed |
+| `DeleteQuote_BeforeItsJobRuns_SkipsItsNotification`           | Passed |
+
+In `QuoteNotificationWorkerRecoveryTests.cs`:
+
+| Test                                                             | Result |
+| ---------------------------------------------------------------- | ------ |
+| `A_job_for_a_missing_quote_is_skipped_and_the_next_jobs_still_run` | Passed |
+| `A_cancellation_that_is_not_shutdown_counts_as_a_failed_job`     | Passed |
+
+### How the tests work
+
 - Timing is controlled with `TaskCompletionSource`, and the shutdown time limit is cancelled by
   hand. The 10-second waits only stop a broken test from hanging.
-- The API test uses its own settings and a temporary SQLite file.
+- The API tests use test settings and a new temporary SQLite file each.
 - **Check that the shutdown test can fail:** in a throwaway copy, jobs were made to cancel as
   soon as `stoppingToken` fired. `Shutdown_finishes_the_jobs_that_are_still_queued` failed and
-  the other six tests passed.
+  the other six tests that existed at that time passed.
+
+### Where the API regression tests come from
+
+The 20 API regression tests were adapted from the integration tests in Day 12 Piece 2.
+
+- **Database:** Day 12 runs them against SQL Server in a Testcontainers container. Here, each
+  test host gets its own temporary SQLite file, which is deleted afterwards. No Docker is needed,
+  but these tests do not show how the API behaves on SQL Server.
+- **`CreatedAt`:** the Day 18 `Quote` has no such field, so those checks were left out.
+- **One merged test:** `PostQuote_ValidRequest_Returns201AndSetsOwner` checked the same behaviour
+  as `PostQuote_ValidRequest_Returns201WithLocationAndBody`, so only the latter was kept.
+
+### Shared Serilog logger in tests
+
+- Several `WebApplicationFactory` hosts can run in the same test process, because test classes
+  run in parallel.
+- The application's `AddSerilog` call does not set `preserveStaticLogger: true`, so the hosts
+  share Serilog's global logger. (The comment in `Program.cs` says each host gets its own.)
+- A log entry from one app can therefore reach another app's logger. A first version of the
+  queue-full warning check, which listened through Serilog, failed in some full runs for this
+  reason.
+- `Support/RecordingLoggerFactory.cs` gives the host in the queue-full test its own logger
+  factory, so its warning is captured reliably.
+- No production logging configuration was changed.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` has a job for this test project, but a CI run has not been verified.
+All results above are from a local machine.
+
+### Behaviour without a saved test
 
 Other behaviour was checked once, without a saved test:
 
 | Behaviour                                                        | How it was checked                         |
 | ---------------------------------------------------------------- | ------------------------------------------ |
-| A quote deleted before its job runs is skipped                   | Running API                                |
-| A refused job logs a warning and the request still returns `201` | Running API: 130 quick requests, 9 refused |
 | A job that ignores cancellation cannot block shutdown            | Temporary harness                          |
 | Stopping right after startup loses no job                        | Temporary harness, 500 attempts            |
 
