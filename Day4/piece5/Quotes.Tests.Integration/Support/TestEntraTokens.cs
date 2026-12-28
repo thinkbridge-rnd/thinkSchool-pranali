@@ -15,7 +15,7 @@ public static class TestEntraTokens
     public const string Audience = "api://66666666-7777-8888-9999-000000000000";
 
     // Same format as a real v2 issuer; AuthSchemes routes it to the Entra scheme by its prefix.
-    public static readonly string Issuer = $"https://login.microsoftonline.com/{TenantId}/v2.0";
+    public const string Issuer = "https://login.microsoftonline.com/" + TenantId + "/v2.0";
 
     // The key our fake "Entra" signs with. A second key stands in for an attacker's key.
     public static readonly RsaSecurityKey SigningKey = NewRsaKey("test-entra-key");

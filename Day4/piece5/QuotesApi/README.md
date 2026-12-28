@@ -184,15 +184,42 @@ protected endpoint with that token.
 - If a token that was already replaced is presented again, it is treated as
   leaked: every token in that family is revoked, a `SECURITY` warning is logged
   (user and family ID only, never the token), and the caller must log in again.
-- Logout revokes the presented refresh token. A logged-out token that is reused
-  is rejected but is not treated as a leak.
+- Two requests using the same token at once are treated the same way. Only one
+  rotation can succeed, and the other revokes the family.
+- Rotation and revocation each run in a transaction. On SQL Server it locks the
+  family's first row until it ends, so they cannot overlap within a family.
+- If a rotation loses, the token is read again. If it was replaced, that is
+  reuse. If it was only revoked (a logout got there first), the answer is `401`
+  with no security warning.
+- Once reuse is confirmed, revoking the family is not cancelled when the client
+  disconnects.
+- Logout revokes the whole family of the presented token, even if that token was
+  already replaced. A logged-out token that was never replaced is rejected on
+  reuse but is not treated as a leak.
+
+### What clients should do
+
+- Send one refresh request at a time, for example when several browser tabs
+  share a token.
+- Keep only the newest refresh token.
+- If a refresh returns `401`, log in again. Do not retry the same token: if the
+  response to a successful refresh was lost, sending the old token again revokes
+  the family.
 
 ### Known limits
 
 - There is no register endpoint; the first user comes from the startup seed.
 - An access token stays valid until it expires (up to 15 minutes), even after
   logout, because it is not stored.
-- Two refresh requests with the same token at exactly the same moment could both
-  succeed; closing that needs a database transaction or concurrency token.
+- The concurrency tests run on SQL Server only. SQLite, the default database,
+  allows one writer at a time instead of locking rows; **there is no SQLite
+  concurrency coverage**.
+- A database deadlock or lock timeout is not retried; the request fails. If SQL
+  Server scans the table instead of using the `FamilyId` index, a revocation may
+  also wait on another family's lock.
+- A database error or a crash can stop a family revocation after reuse is
+  detected. A replaced token still counts as reuse the next time it is sent.
+- A client that disconnects before reuse is detected, for example while waiting
+  for the lock, cancels that request without revoking anything.
 - Expired refresh-token rows are not cleaned up.
 - Collection endpoints are intentionally still open.

@@ -67,4 +67,20 @@ public class BearerTokenTests
         var stillThere = await client.GetAsync($"/api/quotes/{quoteId}");
         stillThere.StatusCode.Should().Be(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task CreateCollection_TokenWithoutUserId_Returns401()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(_sql);
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokens.CreateWithoutUserId("quotes.write"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/collections", new { name = "Favourites" });
+
+        // Assert: the owner comes from the token, so a collection can never be created without one.
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
 }
