@@ -51,7 +51,10 @@ public class AzureMonitorTests
 
         // EF Core instrumentation is kept, and the distro's own SqlClient instrumentation
         // does not add a second span for the same query.
-        var db = spans.Should().ContainSingle(s => s.Kind == ActivityKind.Client).Subject;
+        var clientSpans = spans.Where(s => s.Kind == ActivityKind.Client).ToList();
+        var found = string.Join(" | ", clientSpans.Select(s =>
+            $"{s.Source.Name}: {s.DisplayName}, id={s.SpanId}, parent={s.ParentSpanId}"));
+        var db = clientSpans.Should().ContainSingle("the client spans were {0}", found).Subject;
         db.Source.Name.Should().Be(EfCoreSource);
         db.ParentSpanId.Should().Be(server.SpanId);
     }

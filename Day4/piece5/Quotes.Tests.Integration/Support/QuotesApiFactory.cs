@@ -22,6 +22,10 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     public const string SeedEmail = "seed@example.com";
     public const string SeedPassword = "correct-password-for-tests";
 
+    // The made-up Entra app registration and issuer that test tokens use (see TestEntraTokens).
+    public const string EntraClientId = TestEntraTokens.ClientId;
+    public const string EntraIssuer = TestEntraTokens.Issuer;
+
     private readonly string _connectionString;
     private readonly string _appInsightsConnectionString;
 
@@ -37,6 +41,9 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
             InitialCatalog = $"quotes_{Guid.NewGuid():N}"
         }.ConnectionString;
     }
+
+    // This factory's own database, for tests that need a separate connection to it.
+    public string ConnectionString => _connectionString;
 
     // The fake clock the API uses for time. Tests move it forward or back.
     public FakeClock Clock { get; } =

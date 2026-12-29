@@ -4,8 +4,10 @@ namespace QuotesApi.Services;
 
 public interface ICollectionService
 {
+    Task<Collection?> GetAsync(int collectionId, CancellationToken cancellationToken);
+
     Task<CollectionResult> CreateAsync(
-        string? name, int ownerId, CancellationToken cancellationToken);
+        string? name, string ownerId, CancellationToken cancellationToken);
 
     Task<CollectionResult> AddItemAsync(
         int collectionId, int quoteId, CancellationToken cancellationToken);

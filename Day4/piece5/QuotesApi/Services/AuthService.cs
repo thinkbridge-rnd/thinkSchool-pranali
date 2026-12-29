@@ -76,8 +76,9 @@ public class AuthService(
             // A token that was already replaced is being used again: treat it as leaked.
             if (stored.ReplacedByToken is not null)
             {
+                // Not cancellable: a client that disconnects must not stop the revocation.
                 await refreshTokens.RevokeFamilyAsync(
-                    stored.FamilyId, now, cancellationToken);
+                    stored.FamilyId, now, CancellationToken.None);
 
                 activity?.SetTag("outcome", "reuse_detected");
                 activity?.AddEvent(new ActivityEvent("refresh_token.family_revoked"));
@@ -111,11 +112,41 @@ public class AuthService(
 
         var result = tokens.CreateTokens(user);
 
-        await refreshTokens.RotateAsync(
+        var rotated = await refreshTokens.RotateAsync(
             stored,
             NewRefreshToken(user.Id, stored.FamilyId, result.RefreshToken, now),
             now,
             cancellationToken);
+
+        if (!rotated)
+        {
+            // The token was revoked after we read it. Read it again to see why. From here on
+            // nothing is cancellable: a client that disconnects must not stop the revocation.
+            var latest = await refreshTokens.GetByHashAsync(
+                stored.TokenHash, CancellationToken.None);
+
+            // Revoked but never replaced: a logout got there first, so nobody reused it.
+            if (latest?.ReplacedByToken is null)
+            {
+                activity?.SetTag("outcome", "revoked");
+                return null;
+            }
+
+            // Replaced: another request used the same token, which is reuse.
+            await refreshTokens.RevokeFamilyAsync(
+                stored.FamilyId, now, CancellationToken.None);
+
+            activity?.SetTag("outcome", "reuse_detected");
+            activity?.AddEvent(new ActivityEvent("refresh_token.family_revoked"));
+
+            logger.LogWarning(
+                RefreshTokenReuseEvent,
+                "SECURITY: refresh token used concurrently for user {UserId}, family {FamilyId}. " +
+                "The whole token family was revoked.",
+                stored.UserId, stored.FamilyId);
+
+            return null;
+        }
 
         activity?.SetTag("outcome", "rotated");
         return result;
@@ -127,10 +158,12 @@ public class AuthService(
         var stored = await refreshTokens.GetByHashAsync(
             TokenHasher.Hash(refreshToken), cancellationToken);
 
-        if (stored is null || stored.RevokedAt is not null)
+        if (stored is null)
             return;
 
-        await refreshTokens.RevokeAsync(stored, clock.UtcNow, cancellationToken);
+        // The whole family, so logging out with an old token also ends the newer one.
+        await refreshTokens.RevokeFamilyAsync(
+            stored.FamilyId, clock.UtcNow, cancellationToken);
 
         logger.LogInformation("User {UserId} logged out", stored.UserId);
     }
