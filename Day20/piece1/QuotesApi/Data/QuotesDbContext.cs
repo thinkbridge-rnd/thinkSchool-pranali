@@ -1,10 +1,17 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using QuotesApi.Models;
 
 namespace QuotesApi.Data;
 
 public class QuotesDbContext : DbContext
 {
+    // Neither SQLite nor SQL Server stores whether a DateTime is UTC. A local time is converted
+    // before it is saved, and every value read back is marked as UTC.
+    private static readonly ValueConverter<DateTime, DateTime> UtcConverter = new(
+        value => value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : value,
+        value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
     public QuotesDbContext(DbContextOptions<QuotesDbContext> options)
         : base(options)
     {
@@ -28,6 +35,8 @@ public class QuotesDbContext : DbContext
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ProcessedMessage>(processed =>
@@ -42,6 +51,27 @@ public class QuotesDbContext : DbContext
         {
             audit.Property(a => a.CreatedByUserId).IsRequired().HasMaxLength(128);
             audit.Property(a => a.MessageId).IsRequired().HasMaxLength(128);
+        });
+        modelBuilder.Entity<OutboxMessage>(outbox =>
+        {
+            outbox.Property(o => o.Type).IsRequired().HasMaxLength(100);
+            outbox.Property(o => o.Payload).IsRequired();
+            outbox.Property(o => o.LastError).HasMaxLength(2000);
+
+            outbox.Property(o => o.CreatedAtUtc).HasConversion(UtcConverter);
+            outbox.Property(o => o.NextAttemptAtUtc).HasConversion(UtcConverter);
+            outbox.Property(o => o.SentAtUtc).HasConversion(UtcConverter);
+            outbox.Property(o => o.LockedUntilUtc).HasConversion(UtcConverter);
+
+            outbox.HasIndex(o => o.EventId).IsUnique();
+            // For the relay's search: not sent, due, and not locked by another relay.
+            outbox.HasIndex(o => new { o.SentAtUtc, o.NextAttemptAtUtc, o.LockedUntilUtc });
+
+            // Deleting a quote must not delete an event that is still to be published.
+            outbox.HasOne<Quote>()
+                .WithMany()
+                .HasForeignKey(o => o.QuoteId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<Quote>(quote =>
         {
