@@ -87,27 +87,11 @@ namespace QuotesApi.Migrations.SqlServer
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("Attempts")
-                        .HasColumnType("int");
-
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("LastError")
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
-
-                    b.Property<Guid?>("LockId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime?>("LockedUntilUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("NextAttemptAtUtc")
-                        .HasColumnType("datetime2");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -131,7 +115,7 @@ namespace QuotesApi.Migrations.SqlServer
 
                     b.HasIndex("QuoteId");
 
-                    b.HasIndex("SentAtUtc", "NextAttemptAtUtc", "LockedUntilUtc");
+                    b.HasIndex("SentAtUtc");
 
                     b.ToTable("OutboxMessages");
                 });

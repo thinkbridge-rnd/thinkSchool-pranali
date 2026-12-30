@@ -59,14 +59,16 @@ public static class InfrastructureExtensions
                 s => !string.IsNullOrWhiteSpace(s.FullyQualifiedNamespace) &&
                      !string.IsNullOrWhiteSpace(s.TopicName),
                 "ServiceBus:FullyQualifiedNamespace and ServiceBus:TopicName are required.")
-            .Validate(
-                s => s.PublishTimeout > TimeSpan.Zero,
-                "ServiceBus:PublishTimeout must be positive.")
             .ValidateOnStart();
         services.AddSingleton(provider => new ServiceBusClient(
             provider.GetRequiredService<IOptions<ServiceBusOptions>>().Value.FullyQualifiedNamespace,
             new DefaultAzureCredential()));
         services.AddSingleton<IQuoteEventPublisher, ServiceBusQuoteEventPublisher>();
+
+        // Publishes what the outbox holds. The relay is scoped, like the DbContext it uses, and
+        // the worker runs it in the background. Run only one instance: see OutboxRelay.
+        services.AddScoped<OutboxRelay>();
+        services.AddHostedService<OutboxRelayWorker>();
 
         // One handler per subscription, scoped like the DbContext they use, and one worker
         // that receives that subscription's messages and calls it.

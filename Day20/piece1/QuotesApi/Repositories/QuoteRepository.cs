@@ -71,8 +71,7 @@ public class QuoteRepository(
             Type = nameof(QuoteCreatedEvent),
             Payload = JsonSerializer.Serialize(quoteCreated, JsonSerializerOptions.Web),
             QuoteId = quote.Id,
-            CreatedAtUtc = now.UtcDateTime,
-            NextAttemptAtUtc = now.UtcDateTime
+            CreatedAtUtc = now.UtcDateTime
         });
         await db.SaveChangesAsync(cancellationToken);
 

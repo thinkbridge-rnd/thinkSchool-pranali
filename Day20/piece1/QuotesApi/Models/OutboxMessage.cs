@@ -20,19 +20,6 @@ public class OutboxMessage
 
     public DateTime CreatedAtUtc { get; set; }
 
-    // The earliest time the relay may try to publish.
-    public DateTime NextAttemptAtUtc { get; set; }
-
-    // Null until publishing is confirmed.
+    // Null while the event is pending. Set only after publishing succeeded.
     public DateTime? SentAtUtc { get; set; }
-
-    // Publish attempts started.
-    public int Attempts { get; set; }
-
-    public string? LastError { get; set; }
-
-    // Which claim owns the row, and until when. After that time another relay may claim it.
-    public Guid? LockId { get; set; }
-
-    public DateTime? LockedUntilUtc { get; set; }
 }

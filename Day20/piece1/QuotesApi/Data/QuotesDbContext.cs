@@ -56,16 +56,13 @@ public class QuotesDbContext : DbContext
         {
             outbox.Property(o => o.Type).IsRequired().HasMaxLength(100);
             outbox.Property(o => o.Payload).IsRequired();
-            outbox.Property(o => o.LastError).HasMaxLength(2000);
 
             outbox.Property(o => o.CreatedAtUtc).HasConversion(UtcConverter);
-            outbox.Property(o => o.NextAttemptAtUtc).HasConversion(UtcConverter);
             outbox.Property(o => o.SentAtUtc).HasConversion(UtcConverter);
-            outbox.Property(o => o.LockedUntilUtc).HasConversion(UtcConverter);
 
             outbox.HasIndex(o => o.EventId).IsUnique();
-            // For the relay's search: not sent, due, and not locked by another relay.
-            outbox.HasIndex(o => new { o.SentAtUtc, o.NextAttemptAtUtc, o.LockedUntilUtc });
+            // For the relay's search: the rows not sent yet.
+            outbox.HasIndex(o => o.SentAtUtc);
 
             // Deleting a quote must not delete an event that is still to be published.
             outbox.HasOne<Quote>()

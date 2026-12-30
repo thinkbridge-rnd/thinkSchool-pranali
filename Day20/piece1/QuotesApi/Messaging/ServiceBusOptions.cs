@@ -10,7 +10,4 @@ public sealed class ServiceBusOptions
     public string FullyQualifiedNamespace { get; set; } = string.Empty;
 
     public string TopicName { get; set; } = string.Empty;
-
-    // The longest a request waits for a publish before giving up.
-    public TimeSpan PublishTimeout { get; set; } = TimeSpan.FromSeconds(10);
 }

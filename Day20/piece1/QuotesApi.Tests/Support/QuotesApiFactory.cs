@@ -11,7 +11,8 @@ namespace QuotesApi.Tests.Support;
 // Starts the real API in memory on its own temporary SQLite file.
 // Create one per test, so no test sees another test's data.
 // Adapted from the Day 12 Piece 2 factory, which used SQL Server in Docker.
-internal sealed class QuotesApiFactory(FakePublisher? publisher = null) : WebApplicationFactory<Program>
+internal sealed class QuotesApiFactory(FakePublisher? publisher = null, bool runRelay = false)
+    : WebApplicationFactory<Program>
 {
     public const string Key = "integration-test-signing-key-at-least-32-bytes!!";
     public const string Issuer = "QuotesApi.Tests";
@@ -58,6 +59,13 @@ internal sealed class QuotesApiFactory(FakePublisher? publisher = null) : WebApp
                 .ToList();
             foreach (var worker in workers)
                 services.Remove(worker);
+
+            // No relay either, unless the test is about it: rows would change under the test.
+            if (!runRelay)
+            {
+                services.Remove(services.Single(
+                    service => service.ImplementationType == typeof(OutboxRelayWorker)));
+            }
 
             services.RemoveAll<IQuoteEventPublisher>();
             services.AddSingleton<IQuoteEventPublisher>(_publisher);

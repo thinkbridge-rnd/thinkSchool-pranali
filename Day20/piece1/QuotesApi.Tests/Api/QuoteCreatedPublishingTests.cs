@@ -1,14 +1,17 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuotesApi.Data;
 using QuotesApi.Messaging;
 using QuotesApi.Models;
+using QuotesApi.Repositories;
 using QuotesApi.Services;
 using QuotesApi.Tests.Support;
 
@@ -48,12 +51,7 @@ public sealed class QuoteCreatedPublishingTests
         Assert.Equal(id, row.QuoteId);
         Assert.Equal(now.UtcDateTime, row.CreatedAtUtc);
         Assert.Equal(DateTimeKind.Utc, row.CreatedAtUtc.Kind);
-        Assert.Equal(now.UtcDateTime, row.NextAttemptAtUtc);
         Assert.Null(row.SentAtUtc);
-        Assert.Equal(0, row.Attempts);
-        Assert.Null(row.LastError);
-        Assert.Null(row.LockId);
-        Assert.Null(row.LockedUntilUtc);
 
         // The payload is what a consumer will receive, so it is read the way a consumer reads it.
         var stored = QuoteCreatedEventReader.Read(
@@ -133,6 +131,37 @@ public sealed class QuoteCreatedPublishingTests
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         await AssertNothingStoredAsync(factory);
+
+        // The same save through the repository shows that the trigger is what stopped it.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IQuoteRepository>();
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => repository.AddAsync(
+                new Quote { Author = "Ada", Text = "Hello there", CreatedByUserId = "1" },
+                CancellationToken.None));
+            Assert.Contains("boom", error.InnerException!.Message);
+        }
+
+        await AssertNothingStoredAsync(factory);
+    }
+
+    // Both rows have been written by then, so only the transaction can keep them out.
+    [Fact]
+    public async Task PostQuote_CommitFails_Returns500AndCommitsNeither()
+    {
+        var commit = new FailingCommit();
+        await using var factory = new QuotesApiFactory();
+        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.ConfigureDbContext<QuotesDbContext>(
+                options => options.AddInterceptors(commit))));
+        using var client = CreateWriter(app);
+        commit.Armed = true; // only now, so that the migrations could commit
+
+        using var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.True(commit.Ran);
+        await AssertNothingStoredAsync(app);
     }
 
     [Fact]
@@ -177,5 +206,25 @@ public sealed class QuoteCreatedPublishingTests
     private sealed class FixedClock(DateTimeOffset now) : IClock
     {
         public DateTimeOffset UtcNow => now;
+    }
+
+    private sealed class FailingCommit : DbTransactionInterceptor
+    {
+        public bool Armed { get; set; }
+
+        public bool Ran { get; private set; }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Armed)
+                return ValueTask.FromResult(result);
+
+            Ran = true;
+            throw new InvalidOperationException("The commit failed.");
+        }
     }
 }

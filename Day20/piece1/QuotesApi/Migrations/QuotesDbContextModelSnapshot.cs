@@ -76,26 +76,10 @@ namespace QuotesApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("Attempts")
-                        .HasColumnType("INTEGER");
-
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("EventId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("LastError")
-                        .HasMaxLength(2000)
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid?>("LockId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime?>("LockedUntilUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("NextAttemptAtUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Payload")
@@ -120,7 +104,7 @@ namespace QuotesApi.Migrations
 
                     b.HasIndex("QuoteId");
 
-                    b.HasIndex("SentAtUtc", "NextAttemptAtUtc", "LockedUntilUtc");
+                    b.HasIndex("SentAtUtc");
 
                     b.ToTable("OutboxMessages");
                 });

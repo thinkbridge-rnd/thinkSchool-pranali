@@ -1,6 +1,6 @@
 #:package Microsoft.Data.Sqlite@10.0.16
-// Prints what the message handlers have stored. It opens the database read-only.
-// Run from Day19/piece1:  dotnet run tools/ShowMessagingTables.cs
+// Prints the outbox and what the message handlers have stored. It opens the database read-only.
+// Run from Day20/piece1:  dotnet run tools/ShowMessagingTables.cs
 
 using Microsoft.Data.Sqlite;
 
@@ -10,6 +10,12 @@ connection.Open();
 Console.WriteLine($"Database: {path}");
 
 Show("Quote IDs", "SELECT Id FROM Quotes ORDER BY Id");
+// A row with no SentAtUtc is still waiting to be published.
+Show("OutboxMessages (Id | EventId | Type | QuoteId | CreatedAtUtc | SentAtUtc)",
+    """
+    SELECT Id, EventId, Type, IFNULL(QuoteId, '-'), CreatedAtUtc, IFNULL(SentAtUtc, 'pending')
+    FROM OutboxMessages ORDER BY Id
+    """);
 Show("ProcessedMessages",
     "SELECT SubscriptionName, MessageId, ProcessedAt FROM ProcessedMessages ORDER BY ProcessedAt");
 Show("AuditEntries",

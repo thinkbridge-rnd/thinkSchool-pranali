@@ -1,47 +1,71 @@
 # Quotes API
 
-A .NET 10 Minimal API for managing quotes and collections of quotes.
+A .NET 10 Minimal API for managing quotes and collections of quotes. Creating a quote also
+publishes a `QuoteCreated` event to an Azure Service Bus topic, through a transactional outbox.
 
-> **Day 3:** this version also accepts Microsoft Entra ID tokens next to its own JWTs.
-> The Entra setup and a real `curl` with an Entra token are in
-> [`../../piece1/EXERCISE.md`](../../piece1/EXERCISE.md). The authorization policies
-> and the tests that show a 403 are in [`../EXERCISE.md`](../EXERCISE.md).
+## Transactional outbox
+
+Saving the quote and publishing the event are writes to two systems, so they cannot be one
+transaction. Instead:
+
+1. `POST /api/quotes` saves the quote and an `OutboxMessages` row, holding the event, in **one
+   database transaction**: both are committed or neither. The request never calls Service Bus.
+2. A background relay (`OutboxRelayWorker`, running `OutboxRelay`) looks for pending rows every
+   2 seconds, publishes them to the topic, oldest first, and then marks each one sent.
+3. **Retries are automatic.** A row whose publish fails stays pending and is tried again on the
+   next look, for as long as it takes.
+4. **Crash recovery needs no extra step.** A row is pending until it is marked sent, so after a
+   restart it is found and published again.
+
+**Run one instance of the app.** Two relays on one database would both publish the same rows.
+
+Delivery is **at-least-once, not exactly-once**. An event can be published more than once, for
+example when the app stops after publishing but before marking the row sent. Every copy has the
+same `EventId`, created once and used as the Service Bus `MessageId`.
+
+Two subscriptions, `notifications` and `audit`, are consumed by background workers in this app.
+Each records the messages it has processed and skips repeats. A notification can still be sent
+twice if the app stops between sending and recording it, or if two consumers handle copies at the
+same moment. The notification is only written to the log.
+
+The [piece README](../README.md) has the failure cases and shows how to inspect the tables, and
+[EXERCISE.md](../EXERCISE.md) describes the tested crash scenario.
 
 ## Run locally
 
-Install the .NET 10 SDK, open a terminal in this directory, and run:
+You need the .NET 10 SDK. Publishing and consuming also need the Azure CLI, signed in with
+`az login`, and the **Azure Service Bus Data Sender** and **Data Receiver** roles on the namespace
+set in `appsettings.json`. The topic needs the subscriptions `notifications` and `audit`.
+
+Set the [user secrets](#setup-one-time-in-development) once, then run this from this directory:
 
 ```powershell
 dotnet run --launch-profile http
 ```
 
-The API listens at `http://localhost:5183`. On startup, EF Core applies
-migrations to the SQLite database configured in `appsettings.json`. A fresh
-checkout starts with an empty database; local database files are not included
-in Git.
+The API listens at `http://localhost:5183`. On startup, EF Core applies migrations to the SQLite
+database configured in `appsettings.json`. A fresh checkout starts with an empty database; local
+database files are not included in Git.
 
 ## Dependency injection
 
 - `ICollectionService` is transient: each resolution creates a new service.
-- The repositories and `QuotesDbContext` are scoped to a request.
-- `IClock` is a singleton. `SystemClock` supplies the UTC time used when adding
-  an item to a collection.
-
-The collection service receives `IClock` through its constructor and passes
-the time to the collection. A test can supply a fake clock with a fixed time.
+- The repositories, `QuotesDbContext`, `OutboxRelay` and the two message handlers are scoped: one
+  per request, relay pass or message.
+- `IClock` and the event publisher are singletons. `SystemClock` supplies the UTC time; tests
+  replace it with a clock they control.
+- The relay worker and the two subscription workers are hosted services.
 
 ## Run tests
 
-The authorization tests are in `../QuotesApi.Tests`. They start the API in memory
-with their own signing key and a temporary SQLite file, so they need no
-user-secrets:
+From `Day20/piece1`:
 
 ```powershell
-cd ..\QuotesApi.Tests
-dotnet test
+dotnet test QuotesApi.Tests
 ```
 
-The domain tests for collections are in `Day2\piece3\Tests.Domain`.
+The tests use temporary SQLite files and a fake publisher, so they need no Azure and no
+user secrets.
 
 ## Cancellation
 
@@ -61,18 +85,18 @@ application shutdown token.
 | GET | `/api/quotes/{id}` | open | Get a quote |
 | POST | `/api/quotes` | policy `can-edit-quotes` (`scope` = `quotes.write`) | Create a quote: `{"author":"Test Author","text":"A test quote"}`; the owner is taken from the token |
 | DELETE | `/api/quotes/{id}` | `can-edit-quotes`, then `can-delete-own-quote` | Delete a quote you created |
-| POST | `/api/collections` | open | Create a collection: `{"name":"My Favorites","ownerId":1}` |
-| POST | `/api/collections/{id}/items` | open | Add an existing quote: `{"quoteId":1}` |
-| DELETE | `/api/collections/{id}/items/{quoteId}` | open | Remove a quote from a collection without deleting the quote |
+| POST | `/api/collections` | `can-edit-quotes` | Create a collection: `{"name":"My Favorites","ownerId":1}` |
+| POST | `/api/collections/{id}/items` | `can-edit-quotes` | Add an existing quote: `{"quoteId":1}` |
+| DELETE | `/api/collections/{id}/items/{quoteId}` | `can-edit-quotes` | Remove a quote from a collection without deleting the quote |
 
 Use the IDs returned by the API in subsequent requests. A collection name must
 contain 3 to 80 characters; a collection can hold up to 50 distinct quotes.
 
 Deleting a quote through the quote endpoint does not update existing
 collections, so a collection may retain an ID for a deleted quote. `OwnerId`
-is stored as data and is not tied to the logged-in user; only quote `POST` and
-`DELETE` need a token with the `quotes.write` scope, and `DELETE` also needs the
-quote to be yours (see the Authorization section).
+is stored as data and is not tied to the logged-in user, so any caller allowed to write can change
+any collection. All `POST` and `DELETE` requests under `/api/quotes` and `/api/collections` need the
+write permission, and deleting a quote also needs it to be yours (see the Authorization section).
 
 ## Authorization
 
@@ -85,10 +109,12 @@ A bad or missing token gives `401`. A valid token that is not allowed gives `403
 | token with `quotes.write` | 201 | 204 | 403 |
 
 Users get their scopes from the `Users.Scopes` column (space-separated), and the
-token carries one `scope` claim for each. Microsoft Entra users have no row in
-`Users`, so they are read-only. A missing quote gives `404`, and quotes created
+token carries one `scope` claim for each. A Microsoft Entra token can write only if it carries the
+application role `Quotes.Write` (`EntraId:ServiceWriteRole`); a delegated `scp` scope is not
+accepted.
+
+A missing quote gives `404`, and quotes created
 before ownership was tracked have no owner, so only the 403 applies to them.
-`../EXERCISE.md` has both policies, the test results and the reasoning.
 
 ## Authentication
 
@@ -104,7 +130,7 @@ Passwords are hashed with BCrypt (`BCrypt.Net-Next`). The access token is
 validated for signature, issuer, audience and expiry, with no clock grace
 period.
 
-### Two kinds of token (Day 3)
+### Two kinds of token
 
 The API accepts its own JWT and a Microsoft Entra ID JWT. A default policy
 scheme, `DynamicAuth`, reads the bearer token without validating it and looks at
@@ -120,8 +146,7 @@ The chosen scheme still checks the signature, audience and expiry, so a forged
 (`TenantId`, `ClientId`, `Audience`) are identifiers, not secrets, and the API
 refuses to start if the tenant is not a GUID or the audience is empty. Log in to
 Entra with `az login` and request a token with
-`az account get-access-token --scope api://<client id>/.default`; see
-[`../../piece1/EXERCISE.md`](../../piece1/EXERCISE.md) for the full steps and a real result.
+`az account get-access-token --scope api://<client id>/.default`.
 
 ### Setup (one time, in Development)
 
@@ -195,4 +220,5 @@ protected endpoint with that token.
 - Two refresh requests with the same token at exactly the same moment could both
   succeed; closing that needs a database transaction or concurrency token.
 - Expired refresh-token rows are not cleaned up.
-- Collection endpoints are intentionally still open.
+- Collections have no ownership check.
+- Published outbox rows and processed-message records are never cleaned up.

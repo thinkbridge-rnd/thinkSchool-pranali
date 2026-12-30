@@ -5,9 +5,9 @@ namespace QuotesApi.Messaging;
 
 // Consumes one subscription of the topic. A subclass says which one and which handler to call.
 //
-// Competing consumers: every running instance of the app listens to the same subscription, and
-// Service Bus locks each message for one of them at a time. They must share one database, so that
-// the handlers' deduplication covers them all.
+// Service Bus locks each message for one receiver at a time. Receivers of one subscription must
+// share a database, so that the handlers' deduplication covers them all. The app as a whole is
+// meant to run as a single instance, because of the outbox relay.
 //
 // A message is completed only after its handler succeeds. Otherwise it is abandoned, which makes
 // it available again at once. After the subscription's maximum delivery count, Service Bus moves
