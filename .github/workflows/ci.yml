@@ -118,6 +118,7 @@ jobs:
 
     outputs:
       day18: ${{ steps.filter.outputs.day18 }}
+      day20: ${{ steps.filter.outputs.day20 }}
 
     steps:
       - name: Checkout
@@ -133,6 +134,8 @@ jobs:
           filters: |
             day18:
               - 'Day18/piece1/**'
+            day20:
+              - 'Day20/piece1/**'
 
   day18-piece1-tests:
     needs: changes
@@ -164,5 +167,38 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: day18-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: warn
+
+  day20-piece1-tests:
+    needs: changes
+    if: needs.changes.outputs.day20 == 'true'
+    name: Day 20 Piece 1 - Transactional Outbox Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Day20/piece1/QuotesApi.Tests/QuotesApi.Tests.csproj
+
+      - name: Build
+        run: dotnet build Day20/piece1/QuotesApi.Tests/QuotesApi.Tests.csproj --no-restore
+
+      - name: Test
+        run: dotnet test Day20/piece1/QuotesApi.Tests/QuotesApi.Tests.csproj --no-build --logger "trx;LogFileName=day20-test-results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: day20-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: warn
