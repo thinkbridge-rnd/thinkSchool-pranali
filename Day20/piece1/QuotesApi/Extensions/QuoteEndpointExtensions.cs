@@ -1,12 +1,9 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using QuotesApi.DTOs;
-using QuotesApi.Messaging;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
-using QuotesApi.Services;
 
 namespace QuotesApi.Extensions;
 
@@ -44,10 +41,6 @@ public static class QuoteEndpointExtensions
             CreateQuoteRequest request,
             ClaimsPrincipal user,
             IQuoteRepository repository,
-            IQuoteEventPublisher publisher,
-            IOptions<ServiceBusOptions> serviceBusOptions,
-            IClock clock,
-            ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
             var errors = new Dictionary<string, string[]>();
@@ -81,30 +74,9 @@ public static class QuoteEndpointExtensions
                 CreatedByUserId = userId
             };
 
+            // Also stores the QuoteCreated event in the outbox. The request does not publish it.
             var created = await repository.AddAsync(
                 quote, cancellationToken);
-
-            // The quote is saved, so from here on nothing may fail the request. The publish has its
-            // own time limit and does not use the request's token: a client that disconnects now
-            // must not cancel the event for a quote that already exists.
-            try
-            {
-                using var timeout = new CancellationTokenSource(serviceBusOptions.Value.PublishTimeout);
-
-                // WaitAsync enforces the limit even if the publisher is slow to notice the token.
-                await publisher
-                    .PublishQuoteCreatedAsync(
-                        new QuoteCreatedEvent(created.Id, userId, clock.UtcNow), timeout.Token)
-                    .WaitAsync(timeout.Token);
-            }
-            catch (Exception exception)
-            {
-                // There is no outbox, so the event is not retried later.
-                loggerFactory.CreateLogger(typeof(QuoteEndpointExtensions).FullName!).LogError(
-                    exception,
-                    "QuoteCreated for quote {QuoteId} was not confirmed as published; the quote is saved",
-                    created.Id);
-            }
 
             return Results.Created(
                 $"/api/quotes/{created.Id}", created);

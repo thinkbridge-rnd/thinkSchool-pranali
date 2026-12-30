@@ -21,7 +21,7 @@ public sealed class ServiceBusQuoteEventPublisher(
         var message = new ServiceBusMessage(
             BinaryData.FromObjectAsJson(quoteCreated, JsonSerializerOptions.Web))
         {
-            MessageId = QuoteCreatedEvent.MessageIdFor(quoteCreated.QuoteId),
+            MessageId = quoteCreated.EventId.ToString(),
             ContentType = "application/json",
             Subject = nameof(QuoteCreatedEvent)
         };

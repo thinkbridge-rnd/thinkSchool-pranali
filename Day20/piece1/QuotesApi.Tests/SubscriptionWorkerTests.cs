@@ -23,6 +23,7 @@ public sealed class SubscriptionWorkerTests : IAsyncDisposable
 {
     private const string Notifications = "notifications";
     private const string Audit = "audit";
+    private const string EventId = "6f1c2a4e-8b0d-4c7a-9a1e-2f5d3b9c7e10";
 
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"quotes-workers-{Guid.NewGuid():N}.db");
@@ -112,17 +113,21 @@ public sealed class SubscriptionWorkerTests : IAsyncDisposable
     [InlineData("""{"quoteId":1,"createdByUserId":"7"}""")]
     [InlineData("""{"quoteId":1,"createdByUserId":"7","occurredAt":"yesterday"}""")]
     [InlineData("""{"quoteId":1,"createdByUserId":"7","occurredAt":"0001-01-01T00:00:00+00:00"}""")]
+    // Valid apart from the eventId.
+    [InlineData("""{"quoteId":1,"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""")]
+    [InlineData("""{"eventId":"not-a-guid","quoteId":1,"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""")]
+    [InlineData("""{"eventId":"00000000-0000-0000-0000-000000000000","quoteId":1,"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""")]
     public void The_reader_rejects_an_invalid_body(string body)
     {
         Assert.Throws<InvalidQuoteCreatedEventException>(
-            () => QuoteCreatedEventReader.Read("quote-created-1", BinaryData.FromString(body)));
+            () => QuoteCreatedEventReader.Read(EventId, BinaryData.FromString(body)));
     }
 
     [Fact]
     public void The_reader_rejects_a_message_without_a_MessageId()
     {
         var body = BinaryData.FromString(
-            """{"quoteId":1,"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""");
+            """{"eventId":"6f1c2a4e-8b0d-4c7a-9a1e-2f5d3b9c7e10","quoteId":1,"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""");
 
         Assert.Throws<InvalidQuoteCreatedEventException>(() => QuoteCreatedEventReader.Read("", body));
     }
@@ -130,10 +135,11 @@ public sealed class SubscriptionWorkerTests : IAsyncDisposable
     [Fact]
     public void The_reader_reads_what_the_publisher_writes()
     {
-        var sent = new QuoteCreatedEvent(101, "7", new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        var sent = new QuoteCreatedEvent(
+            Guid.Parse(EventId), 101, "7", new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero));
 
         var read = QuoteCreatedEventReader.Read(
-            "quote-created-101",
+            EventId,
             BinaryData.FromObjectAsJson(sent, System.Text.Json.JsonSerializerOptions.Web));
 
         Assert.Equal(sent, read);
@@ -160,7 +166,7 @@ public sealed class SubscriptionWorkerTests : IAsyncDisposable
     {
         var (worker, processor) = await StartWorkerAsync(subscription, new FakeSender());
 
-        Assert.Equal("quote-events", _client.TopicName);
+        Assert.Equal("quote-events-day20", _client.TopicName);
         Assert.Equal(subscription, _client.SubscriptionName);
         Assert.False(_client.Options!.AutoCompleteMessages);
         Assert.Equal(1, _client.Options.MaxConcurrentCalls);
@@ -255,7 +261,7 @@ public sealed class SubscriptionWorkerTests : IAsyncDisposable
         await using (var scope = _services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<QuotesDbContext>().Database.MigrateAsync();
 
-        var options = Options.Create(new ServiceBusOptions { TopicName = "quote-events" });
+        var options = Options.Create(new ServiceBusOptions { TopicName = "quote-events-day20" });
         var scopes = _services.GetRequiredService<IServiceScopeFactory>();
         SubscriptionWorker worker = subscription == Notifications
             ? new NotificationSubscriptionWorker(
@@ -277,13 +283,13 @@ public sealed class SubscriptionWorkerTests : IAsyncDisposable
         var quote = new Quote { Author = "Ada", Text = "Hello there", CreatedByUserId = "7" };
         db.Quotes.Add(quote);
         await db.SaveChangesAsync();
-        return $$"""{"quoteId":{{quote.Id}},"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""";
+        return $$"""{"eventId":"{{EventId}}","quoteId":{{quote.Id}},"createdByUserId":"7","occurredAt":"2030-01-02T03:04:05Z"}""";
     }
 
     private Task DeliverAsync(FakeProcessor processor, string body)
     {
         var message = ServiceBusModelFactory.ServiceBusReceivedMessage(
-            body: BinaryData.FromString(body), messageId: "quote-created-1", deliveryCount: 1);
+            body: BinaryData.FromString(body), messageId: EventId, deliveryCount: 1);
         return processor.DeliverAsync(
             new ProcessMessageEventArgs(message, _receiver, CancellationToken.None));
     }

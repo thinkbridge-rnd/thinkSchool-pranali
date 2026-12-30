@@ -3,37 +3,28 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 using QuotesApi.Data;
-using QuotesApi.Extensions;
+using QuotesApi.Messaging;
 using QuotesApi.Models;
-using QuotesApi.Repositories;
 using QuotesApi.Services;
 using QuotesApi.Tests.Support;
 
 namespace QuotesApi.Tests.Api;
 
-// How POST /api/quotes publishes the QuoteCreated event.
+// How POST /api/quotes records the QuoteCreated event: in the outbox, in the same transaction as
+// the quote. The request itself publishes nothing.
 public sealed class QuoteCreatedPublishingTests
 {
     private static readonly object ValidQuote = new { author = "Ada", text = "Hello there" };
 
     [Fact]
-    public async Task PostQuote_ValidRequest_PublishesOneEventForTheSavedQuote()
+    public async Task PostQuote_ValidRequest_SavesOneQuoteAndOneOutboxRowAndPublishesNothing()
     {
         var now = new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
-        WebApplicationFactory<Program>? running = null;
-        var savedWhenPublished = false;
-        var publisher = new FakePublisher((quoteCreated, _) =>
-        {
-            // A new scope, so this reads the database and not the request's tracked objects.
-            using var scope = running!.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
-            savedWhenPublished = db.Quotes.Any(q => q.Id == quoteCreated.QuoteId);
-            return Task.CompletedTask;
-        });
+        var publisher = new FakePublisher();
         await using var factory = new QuotesApiFactory(publisher);
         await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
             services =>
@@ -41,7 +32,6 @@ public sealed class QuoteCreatedPublishingTests
                 services.RemoveAll<IClock>();
                 services.AddSingleton<IClock>(new FixedClock(now));
             }));
-        running = app;
         using var client = CreateWriter(app, userId: "7");
 
         using var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
@@ -49,124 +39,131 @@ public sealed class QuoteCreatedPublishingTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         Assert.Equal($"/api/quotes/{id}", response.Headers.Location?.OriginalString);
-        var published = Assert.Single(publisher.Published);
-        Assert.Equal(id, published.QuoteId);
-        Assert.Equal("7", published.CreatedByUserId);
-        Assert.Equal(now, published.OccurredAt);
-        Assert.True(savedWhenPublished);
+
+        var (quotes, outbox) = await StoredAsync(app);
+        Assert.Equal(id, Assert.Single(quotes).Id);
+        var row = Assert.Single(outbox);
+        Assert.NotEqual(Guid.Empty, row.EventId);
+        Assert.Equal(nameof(QuoteCreatedEvent), row.Type);
+        Assert.Equal(id, row.QuoteId);
+        Assert.Equal(now.UtcDateTime, row.CreatedAtUtc);
+        Assert.Equal(DateTimeKind.Utc, row.CreatedAtUtc.Kind);
+        Assert.Equal(now.UtcDateTime, row.NextAttemptAtUtc);
+        Assert.Null(row.SentAtUtc);
+        Assert.Equal(0, row.Attempts);
+        Assert.Null(row.LastError);
+        Assert.Null(row.LockId);
+        Assert.Null(row.LockedUntilUtc);
+
+        // The payload is what a consumer will receive, so it is read the way a consumer reads it.
+        var stored = QuoteCreatedEventReader.Read(
+            row.EventId.ToString(), BinaryData.FromString(row.Payload));
+        Assert.Equal(new QuoteCreatedEvent(row.EventId, id, "7", now), stored);
+
+        Assert.Empty(publisher.Published);
     }
 
     [Fact]
-    public async Task PostQuote_InvalidBody_Returns400AndPublishesNothing()
+    public async Task PostQuote_TwoQuotes_GetDifferentEventIds()
     {
-        var publisher = new FakePublisher();
-        await using var factory = new QuotesApiFactory(publisher);
+        await using var factory = new QuotesApiFactory();
+        using var client = CreateWriter(factory);
+
+        using var first = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+        using var second = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
+
+        var (_, outbox) = await StoredAsync(factory);
+        Assert.Equal(2, outbox.Select(row => row.EventId).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task PostQuote_InvalidBody_Returns400AndStoresNothing()
+    {
+        await using var factory = new QuotesApiFactory();
         using var client = CreateWriter(factory);
 
         using var response = await client.PostAsJsonAsync(
             "/api/quotes", new { author = "a", text = "Hello there" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Empty(publisher.Published);
+        await AssertNothingStoredAsync(factory);
     }
 
     [Fact]
-    public async Task PostQuote_NoToken_Returns401AndPublishesNothing()
+    public async Task PostQuote_NoToken_Returns401AndStoresNothing()
     {
-        var publisher = new FakePublisher();
-        await using var factory = new QuotesApiFactory(publisher);
+        await using var factory = new QuotesApiFactory();
         using var client = factory.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Empty(publisher.Published);
+        await AssertNothingStoredAsync(factory);
     }
 
     [Fact]
-    public async Task PostQuote_TokenWithoutWriteScope_Returns403AndPublishesNothing()
+    public async Task PostQuote_TokenWithoutWriteScope_Returns403AndStoresNothing()
     {
-        var publisher = new FakePublisher();
-        await using var factory = new QuotesApiFactory(publisher);
+        await using var factory = new QuotesApiFactory();
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = TestTokens.Bearer("1", "quotes.read");
 
         using var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Empty(publisher.Published);
+        await AssertNothingStoredAsync(factory);
     }
 
-    [Fact]
-    public async Task PostQuote_SaveFails_PublishesNothing()
+    // A trigger makes one of the two inserts fail. With the outbox insert failing, the quote has
+    // already been saved inside the transaction, so this shows that it is rolled back.
+    [Theory]
+    [InlineData("CREATE TRIGGER fail BEFORE INSERT ON Quotes BEGIN SELECT RAISE(ABORT, 'boom'); END")]
+    [InlineData("CREATE TRIGGER fail BEFORE INSERT ON OutboxMessages BEGIN SELECT RAISE(ABORT, 'boom'); END")]
+    public async Task PostQuote_SavingEitherRowFails_Returns500AndCommitsNeither(string createTrigger)
     {
-        var publisher = new FakePublisher();
-        await using var factory = new QuotesApiFactory(publisher);
-        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
-            services =>
-            {
-                services.RemoveAll<IQuoteRepository>();
-                services.AddScoped<IQuoteRepository, RepositoryThatCannotSave>();
-            }));
-        using var client = CreateWriter(app);
+        await using var factory = new QuotesApiFactory();
+        using var client = CreateWriter(factory); // starts the app, so the tables exist
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
+            await db.Database.ExecuteSqlRawAsync(createTrigger);
+        }
 
         using var response = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Empty(publisher.Published);
+        await AssertNothingStoredAsync(factory);
     }
 
     [Fact]
-    public async Task PostQuote_PublishFails_Returns201KeepsTheQuoteAndLogsTheError()
+    public async Task DeleteQuote_KeepsItsUnsentEventWithoutTheQuoteId()
     {
-        var publisher = new FakePublisher((_, _) =>
-            Task.FromException(new InvalidOperationException("Service Bus is unavailable.")));
+        await using var factory = new QuotesApiFactory();
+        using var client = CreateWriter(factory);
+        using var created = await client.PostAsJsonAsync("/api/quotes", ValidQuote);
 
-        var error = await AssertQuoteIsCreatedAsync(publisher);
+        using var deleted = await client.DeleteAsync(created.Headers.Location);
 
-        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var (quotes, outbox) = await StoredAsync(factory);
+        Assert.Empty(quotes);
+        Assert.Null(Assert.Single(outbox).QuoteId);
     }
 
-    [Fact]
-    public async Task PostQuote_PublishNeverFinishes_Returns201AfterTheTimeLimit()
+    // Reads through a new scope, so this is what the database holds.
+    private static async Task<(List<Quote> Quotes, List<OutboxMessage> Outbox)> StoredAsync(
+        WebApplicationFactory<Program> app)
     {
-        // Ignores its token, so only the endpoint's own limit can end the wait.
-        var publisher = new FakePublisher((_, _) => Wait.Signal().Task);
-
-        var error = await AssertQuoteIsCreatedAsync(publisher);
-
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
+        return (await db.Quotes.ToListAsync(), await db.OutboxMessages.ToListAsync());
     }
 
-    // Posts a quote whose publish goes wrong, and returns the exception the endpoint logged.
-    private static async Task<Exception?> AssertQuoteIsCreatedAsync(FakePublisher publisher)
+    private static async Task AssertNothingStoredAsync(WebApplicationFactory<Program> app)
     {
-        await using var factory = new QuotesApiFactory(publisher);
-        var endpointLog = new RecordingLogger<object>();
-        await using var app = factory.WithWebHostBuilder(builder =>
-        {
-            builder.UseSetting("ServiceBus:PublishTimeout", "00:00:00.200");
-            builder.ConfigureTestServices(services =>
-            {
-                services.RemoveAll<ILoggerFactory>();
-                services.AddSingleton<ILoggerFactory>(new RecordingLoggerFactory(
-                    typeof(QuoteEndpointExtensions).FullName!, endpointLog));
-            });
-        });
-        using var client = CreateWriter(app);
-
-        using var response = await client
-            .PostAsJsonAsync("/api/quotes", ValidQuote)
-            .WaitAsync(Wait.Limit);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        using var stored = await client.GetAsync($"/api/quotes/{id}");
-        Assert.Equal(HttpStatusCode.OK, stored.StatusCode);
-        var entry = Assert.Single(endpointLog.Entries, e => e.Level >= LogLevel.Warning);
-        Assert.Equal(LogLevel.Error, entry.Level);
-        Assert.Equal<object?>(id, entry.QuoteId);
-        return entry.Exception;
+        var (quotes, outbox) = await StoredAsync(app);
+        Assert.Empty(quotes);
+        Assert.Empty(outbox);
     }
 
     // A client signed in with permission to write quotes.
@@ -180,20 +177,5 @@ public sealed class QuoteCreatedPublishingTests
     private sealed class FixedClock(DateTimeOffset now) : IClock
     {
         public DateTimeOffset UtcNow => now;
-    }
-
-    private sealed class RepositoryThatCannotSave : IQuoteRepository
-    {
-        public Task<Quote> AddAsync(Quote quote, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("The database is unavailable.");
-
-        public Task<Quote?> GetByIdAsync(int id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<List<Quote>> GetQuotesAsync(int page, int size, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 }

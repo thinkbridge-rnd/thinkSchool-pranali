@@ -17,7 +17,8 @@ namespace QuotesApi.Tests;
 // call gets its own DbContext, as each delivered message will get its own scope.
 public sealed class MessageHandlerTests : IAsyncLifetime
 {
-    private const string MessageId = "quote-created-1";
+    private static readonly Guid EventId = Guid.Parse("6f1c2a4e-8b0d-4c7a-9a1e-2f5d3b9c7e10");
+    private static readonly string MessageId = EventId.ToString();
 
     private static readonly DateTimeOffset Now = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
@@ -36,7 +37,7 @@ public sealed class MessageHandlerTests : IAsyncLifetime
         var quote = new Quote { Author = "Ada", Text = "Hello there", CreatedByUserId = "7" };
         db.Quotes.Add(quote);
         await db.SaveChangesAsync();
-        _event = new QuoteCreatedEvent(quote.Id, "7", Now.AddMinutes(-1));
+        _event = new QuoteCreatedEvent(EventId, quote.Id, "7", Now.AddMinutes(-1));
     }
 
     public Task DisposeAsync()
@@ -237,7 +238,7 @@ public sealed class MessageHandlerTests : IAsyncLifetime
         await using var db = CreateDb();
         var handler = new NotificationHandler(
             db,
-            new QuoteRepository(db, NullLogger<QuoteRepository>.Instance, _telemetry),
+            new QuoteRepository(db, new FixedClock(), NullLogger<QuoteRepository>.Instance, _telemetry),
             sender,
             new FixedClock(),
             NullLogger<NotificationHandler>.Instance);

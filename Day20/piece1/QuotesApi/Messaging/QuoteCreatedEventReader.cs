@@ -41,8 +41,12 @@ public static class QuoteCreatedEventReader
         if (payload.OccurredAt is not { } occurredAt || occurredAt == default)
             throw new InvalidQuoteCreatedEventException("occurredAt is missing or not set.");
 
-        return new QuoteCreatedEvent(payload.QuoteId.Value, payload.CreatedByUserId, occurredAt);
+        if (payload.EventId is not { } eventId || eventId == Guid.Empty)
+            throw new InvalidQuoteCreatedEventException("eventId is missing or empty.");
+
+        return new QuoteCreatedEvent(eventId, payload.QuoteId.Value, payload.CreatedByUserId, occurredAt);
     }
 
-    private sealed record Payload(int? QuoteId, string? CreatedByUserId, DateTimeOffset? OccurredAt);
+    private sealed record Payload(
+        Guid? EventId, int? QuoteId, string? CreatedByUserId, DateTimeOffset? OccurredAt);
 }
