@@ -1,14 +1,30 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 
 namespace QuotesApi.Telemetry;
 
-// Owns the ActivitySource for the app's own spans. Registered as a singleton, so it is
-// created once per host and disposed with it. Program.cs collects it with AddSource(SourceName).
+// Owns the ActivitySource and Meter for the app's own telemetry.
 public sealed class QuotesApiTelemetry : IDisposable
 {
     public const string SourceName = "QuotesApi";
 
     public ActivitySource ActivitySource { get; } = new(SourceName);
 
-    public void Dispose() => ActivitySource.Dispose();
+    private readonly Meter _meter = new(SourceName);
+
+    public Counter<long> CacheHits { get; }
+
+    public Counter<long> CacheMisses { get; }
+
+    public QuotesApiTelemetry()
+    {
+        CacheHits = _meter.CreateCounter<long>("quotes.cache.hits");
+        CacheMisses = _meter.CreateCounter<long>("quotes.cache.misses");
+    }
+
+    public void Dispose()
+    {
+        ActivitySource.Dispose();
+        _meter.Dispose();
+    }
 }

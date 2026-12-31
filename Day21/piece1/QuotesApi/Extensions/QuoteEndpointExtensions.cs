@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QuotesApi.Caching;
 using QuotesApi.DTOs;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
@@ -41,6 +42,7 @@ public static class QuoteEndpointExtensions
             CreateQuoteRequest request,
             ClaimsPrincipal user,
             IQuoteRepository repository,
+            QuoteCache quoteCache,
             CancellationToken cancellationToken) =>
         {
             var errors = new Dictionary<string, string[]>();
@@ -78,6 +80,10 @@ public static class QuoteEndpointExtensions
             var created = await repository.AddAsync(
                 quote, cancellationToken);
 
+            // Clears an earlier "not found" for this ID. The quote is saved, so a client
+            // that disconnects now must not cancel this.
+            await quoteCache.InvalidateAsync(created.Id, CancellationToken.None);
+
             return Results.Created(
                 $"/api/quotes/{created.Id}", created);
         }).RequireAuthorization(Policies.CanEditQuotes);
@@ -85,10 +91,10 @@ public static class QuoteEndpointExtensions
         // GET: /api/quotes/{id}
         group.MapGet("/{id:int}", async (
             int id,
-            IQuoteRepository repository,
+            QuoteCache quoteCache,
             CancellationToken cancellationToken) =>
         {
-            var quote = await repository.GetByIdAsync(
+            var quote = await quoteCache.GetByIdAsync(
                 id, cancellationToken);
 
             return quote is null
@@ -102,6 +108,7 @@ public static class QuoteEndpointExtensions
             ClaimsPrincipal user,
             IQuoteRepository repository,
             IAuthorizationService authorization,
+            QuoteCache quoteCache,
             CancellationToken cancellationToken) =>
         {
             var quote = await repository.GetByIdAsync(
@@ -120,9 +127,13 @@ public static class QuoteEndpointExtensions
             var deleted = await repository.DeleteAsync(
                 id, cancellationToken);
 
-            return deleted
-                ? Results.NoContent()
-                : Results.NotFound();
+            if (!deleted)
+                return Results.NotFound();
+
+            // The quote is gone, so a client that disconnects now must not cancel this.
+            await quoteCache.InvalidateAsync(id, CancellationToken.None);
+
+            return Results.NoContent();
         }).RequireAuthorization(Policies.CanEditQuotes);
 
         return app;

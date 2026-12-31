@@ -80,6 +80,10 @@ openTelemetry
         {
             tracing.AddConsoleExporter();
         }
+    })
+    .WithMetrics(metrics =>
+    {
+        metrics.AddMeter(QuotesApiTelemetry.SourceName);
     });
 
 builder.Services.AddInfrastructure(builder.Configuration);

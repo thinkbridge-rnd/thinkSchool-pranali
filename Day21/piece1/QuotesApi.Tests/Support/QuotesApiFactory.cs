@@ -34,6 +34,8 @@ internal sealed class QuotesApiFactory(FakePublisher? publisher = null, bool run
         // Without pooling the file is released, and can be deleted, when the host stops.
         builder.UseSetting("ConnectionStrings:DefaultConnection",
             $"Data Source={_databasePath};Pooling=False");
+        // No Redis in tests: HybridCache runs with its in-memory level only.
+        builder.UseSetting("ConnectionStrings:Redis", "");
         builder.UseSetting("Jwt:SigningKey", Key);
         builder.UseSetting("Jwt:Issuer", Issuer);
         builder.UseSetting("Jwt:Audience", Audience);

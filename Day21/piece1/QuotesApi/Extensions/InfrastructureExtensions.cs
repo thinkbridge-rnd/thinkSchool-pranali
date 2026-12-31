@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using QuotesApi.BackgroundJobs;
+using QuotesApi.Caching;
 using QuotesApi.Data;
 using QuotesApi.Messaging;
 using QuotesApi.Models;
@@ -50,6 +51,18 @@ public static class InfrastructureExtensions
         services.AddScoped<IAuthService, AuthService>();
         services.AddTransient<ICollectionService, CollectionService>();
         services.AddSingleton<IClock, SystemClock>();
+
+        // L2: Redis, only when a connection string is configured. HybridCache picks it up by itself.
+        var redisConnectionString = configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddStackExchangeRedisCache(options => options.Configuration = redisConnectionString);
+        }
+
+        // L1: in-memory, built into HybridCache.
+        services.AddHybridCache();
+        // Holds no DbContext or repository: it creates a scope for each load.
+        services.AddSingleton<QuoteCache>();
 
         // Quote events go to a Service Bus topic. DefaultAzureCredential uses your "az login"
         // locally and the managed identity in Azure, so there is no connection string.
