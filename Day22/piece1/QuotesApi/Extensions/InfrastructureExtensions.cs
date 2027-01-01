@@ -3,8 +3,12 @@ using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Polly.Registry;
+using StackExchange.Redis;
 using QuotesApi.BackgroundJobs;
 using QuotesApi.Caching;
 using QuotesApi.Data;
@@ -52,11 +56,29 @@ public static class InfrastructureExtensions
         services.AddTransient<ICollectionService, CollectionService>();
         services.AddSingleton<IClock, SystemClock>();
 
+        // Timeout, retry, circuit breaker and bulkhead for Redis.
+        services.AddRedisResilience();
+
         // L2: Redis, only when a connection string is configured. HybridCache picks it up by itself.
         var redisConnectionString = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
         {
-            services.AddStackExchangeRedisCache(options => options.Configuration = redisConnectionString);
+            services.AddSingleton<IDistributedCache>(provider =>
+            {
+                var redis = ConfigurationOptions.Parse(redisConnectionString);
+                // The client's own limits end the operations our timeout stopped waiting for.
+                redis.ConnectTimeout = 1000;
+                redis.AsyncTimeout = 1000;
+                redis.SyncTimeout = 1000;
+                redis.ConnectRetry = 1;
+                // Fail at once while disconnected, instead of queuing commands to send later.
+                redis.BacklogPolicy = BacklogPolicy.FailFast;
+
+                return new ResilientDistributedCache(
+                    new RedisCache(Options.Create(new RedisCacheOptions { ConfigurationOptions = redis })),
+                    provider.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                    provider.GetRequiredService<ILogger<ResilientDistributedCache>>());
+            });
         }
 
         // L1: in-memory, built into HybridCache.
